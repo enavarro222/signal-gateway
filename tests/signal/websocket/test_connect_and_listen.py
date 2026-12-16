@@ -109,6 +109,8 @@ async def test__connect_and_listen_cancel_error(mock_websocket_connects, mock_se
     handler = AsyncMock()
     listener.set_message_handler(handler)
 
-    await listener._connect_and_listen("ws://fake")
+    # The cancellation is propagated (no longer swallowed)
+    with pytest.raises(asyncio.CancelledError):
+        await listener._connect_and_listen("ws://fake")
     # Le handler ne doit être appelé qu'une seule fois (le second message ne doit pas être traité)
     handler.assert_awaited_once()

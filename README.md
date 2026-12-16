@@ -162,12 +162,13 @@ data:
 
 ### Get the Message Timestamp and React to a Message (Actions)
 
-`notify.<name>` cannot return data, so the integration also provides two actions in its own domain:
+`notify.<name>` cannot return data, so the integration also provides three actions in its own domain:
 
 - `signal_gateway.send_message` sends a text message to **one** target and returns its Signal `timestamp` (ms). That timestamp identifies the message: keep it to react to the message later, or to recognize a reaction/quote that targets it.
 - `signal_gateway.send_reaction` adds (or, with `remove: true`, removes) an emoji reaction on a message identified by its timestamp. `target_author` defaults to the integration's own number, i.e. reacting to a message Home Assistant sent.
+- `signal_gateway.delete_message` deletes for everyone (like "Delete for everyone" in the Signal apps) a message the integration's account sent, identified by its `target` conversation and its `target_timestamp`.
 
-Both take an optional `config_entry_id`, needed only when several Signal Gateway entries are configured.
+All three take an optional `config_entry_id`, needed only when several Signal Gateway entries are configured.
 
 ```yaml
 # Send, and keep the timestamp
@@ -187,6 +188,12 @@ Both take an optional `config_entry_id`, needed only when several Signal Gateway
   data:
     target: "group.Wm1GclpXZH..."
     emoji: "✅"
+    target_timestamp: "{{ states('input_text.washer_message_timestamp') }}"
+
+# Or remove the message once it is no longer relevant
+- action: signal_gateway.delete_message
+  data:
+    target: "group.Wm1GclpXZH..."
     target_timestamp: "{{ states('input_text.washer_message_timestamp') }}"
 ```
 
@@ -274,7 +281,11 @@ Emoji reactions fire a `signal_gateway_reaction` event, quoted replies a
 | `target_author`, `target_timestamp` | Author and sent timestamp (ms) of the targeted message |
 | `target_is_own` | `true` when the targeted message was sent by this integration's number |
 | `emoji`, `remove` | Reaction only: the emoji, and whether it was removed |
-| `message`, `target_text` | Reply only: the reply text, and the quoted text |
+| `message`, `target_text` | Reply only: the reply text (empty for a photo or sticker without text), and the quoted text |
+| `attachments` | Reply only: number of attachments sent with the reply |
+
+The integration recognises its own messages by its phone number, whatever its
+formatting, and by the account's UUID once it has seen it.
 
 `target_timestamp` is the timestamp `signal_gateway.send_message` returns, so an
 automation can tell which of its messages was acknowledged:

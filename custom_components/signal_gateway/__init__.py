@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any, Callable, Coroutine
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
@@ -83,6 +84,30 @@ def parse_recipients(recipients_str: str) -> list[str]:
     return recipients
 
 
+def _make_message_handler(
+    hass: HomeAssistant, phone_number: str
+) -> Callable[[dict], Coroutine[Any, Any, None]]:
+    """Handler firing the events matching each incoming envelope."""
+    # The account's identities: its number, plus its UUID once seen.
+    own_ids: set[str] = {phone_number}
+
+    async def _handle_message(data: dict) -> None:
+        try:
+            # Text messages, quoted replies included: raw envelope, as before.
+            if is_text_message(data):
+                hass.bus.async_fire(EVENT_SIGNAL_RECEIVED, data)
+            reply = parse_reply(data, own_ids)
+            if reply is not None:
+                hass.bus.async_fire(EVENT_SIGNAL_REPLY, reply)
+            reaction = parse_reaction(data, own_ids)
+            if reaction is not None:
+                hass.bus.async_fire(EVENT_SIGNAL_REACTION, reaction)
+        except Exception as err:  # pylint: disable=broad-except
+            _LOGGER.error("Error processing Signal message: %s", err)
+
+    return _handle_message
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Signal Gateway from a config entry."""
     hass.data.setdefault(DOMAIN, {})
@@ -127,31 +152,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Set up WebSocket listener if enabled
     if websocket_enabled:
-
-        async def _handle_message(data: dict) -> None:
-            """Fire the events matching an incoming envelope."""
-            try:
-                # Text messages, quoted replies included: raw envelope, as before.
-                if is_text_message(data):
-                    hass.bus.async_fire(EVENT_SIGNAL_RECEIVED, data)
-                reply = parse_reply(data, phone_number)
-                if reply is not None:
-                    hass.bus.async_fire(EVENT_SIGNAL_REPLY, reply)
-                reaction = parse_reaction(data, phone_number)
-                if reaction is not None:
-                    hass.bus.async_fire(EVENT_SIGNAL_REACTION, reaction)
-            except Exception as err:  # pylint: disable=broad-except
-                _LOGGER.error("Error processing Signal message: %s", err)
-
-        client.set_message_handler(_handle_message)
+        client.set_message_handler(_make_message_handler(hass, phone_number))
         await client.start_listening()
         _LOGGER.info("Signal WebSocket listener started")
 
     # Load the notify platform for this entry
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-    # Register update listener for config changes
-    entry.add_update_listener(async_reload_entry)
+    # Register update listener for config changes (removed on unload, so that
+    # reloads do not stack listeners)
+    entry.async_on_unload(entry.add_update_listener(async_reload_entry))
 
     return True
 
@@ -188,6 +198,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Reload config entry."""
-    await async_unload_entry(hass, entry)
-    await async_setup_entry(hass, entry)
+    """Reload config entry (through HA, which also runs the unload callbacks)."""
+    await hass.config_entries.async_reload(entry.entry_id)

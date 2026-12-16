@@ -3,6 +3,7 @@
 from custom_components.signal_gateway.signal.envelope import (
     group_recipient,
     is_reaction,
+    is_reply,
     is_text_message,
     parse_reaction,
     parse_reply,
@@ -143,3 +144,51 @@ def test_account_defaults_to_own_number():
     data = reaction()
     del data["account"]
     assert parse_reaction(data, OWN)["account"] == OWN
+
+
+UUID_OWN = "f7ed0a67-e5b9-46c9-b381-dde4e4f16b9f"
+
+
+def test_own_number_recognised_whatever_its_formatting():
+    for configured in ("15550000000", "+1 555 000 0000", "+1-555-000-0000"):
+        assert parse_reaction(reaction(), configured)["target_is_own"] is True
+    assert (
+        parse_reaction(reaction(target=FRIEND), "15550000000")["target_is_own"] is False
+    )
+
+
+def test_own_number_recognised_from_envelope_account():
+    # Configured number unusable, but signal-cli says which account received it.
+    assert parse_reaction(reaction(), "")["target_is_own"] is True
+
+
+def test_own_uuid_learnt_then_recognised():
+    own_ids = {OWN}
+    first = reaction()
+    first["envelope"]["dataMessage"]["reaction"]["targetAuthorUuid"] = UUID_OWN
+    assert parse_reaction(first, own_ids)["target_is_own"] is True
+    assert UUID_OWN in own_ids
+
+    # Later envelope with the author by UUID only, and no account field.
+    later = reaction()
+    del later["account"]
+    react = later["envelope"]["dataMessage"]["reaction"]
+    react["targetAuthorNumber"] = None
+    react["targetAuthor"] = UUID_OWN
+    react["targetAuthorUuid"] = None
+    payload = parse_reaction(later, own_ids)
+    assert payload["target_author"] == UUID_OWN
+    assert payload["target_is_own"] is True
+    # A plain string is not learnt into (nothing to mutate) and does not match.
+    assert parse_reaction(later, OWN)["target_is_own"] is False
+
+
+def test_reply_with_only_a_photo():
+    data = reply(text=None)
+    data["envelope"]["dataMessage"]["attachments"] = [{"contentType": "image/jpeg"}]
+    assert is_reply(data) and not is_text_message(data)
+    payload = parse_reply(data, OWN)
+    assert payload["message"] == ""
+    assert payload["attachments"] == 1
+    assert payload["target_is_own"] is True
+    assert parse_reply(reply(), OWN)["attachments"] == 0

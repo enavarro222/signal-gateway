@@ -130,6 +130,58 @@ async def test_retry_count_resets_once_connected(monkeypatch):
             listener._running = False
 
     monkeypatch.setattr(websocket_listener.asyncio, "sleep", recording_sleep)
+    # Each clock reading is 100 s after the previous one: the connection that
+    # opened stayed up long enough to count as a success.
+    ticks = iter(range(0, 10_000, 100))
+    listener._clock = lambda: next(ticks)
     await asyncio.wait_for(listener._listen(), timeout=5)
-    # fail, fail, connected then closed, fail
-    assert delays == [5, 10, 5, 5]
+    # fail, fail, connected (stable) then closed: back to the first delay;
+    # the failure that follows is the second in a row again
+    assert delays == [5, 10, 5, 10]
+
+
+@pytest.mark.asyncio
+async def test_connection_closed_right_away_backs_off(monkeypatch):
+    """Opened then closed at once by the server: counts as a failed attempt."""
+    connect = ScriptedConnect([[], [], [], []])
+    listener = make_listener(connect)
+    listener.set_message_handler(AsyncMock())
+    listener._running = True
+    listener._clock = lambda: 0.0  # no time passes: never stable
+    delays = []
+
+    async def recording_sleep(delay):
+        delays.append(delay)
+        if not connect.steps:
+            listener._running = False
+
+    monkeypatch.setattr(websocket_listener.asyncio, "sleep", recording_sleep)
+    await asyncio.wait_for(listener._listen(), timeout=5)
+    assert delays == [5, 10, 20, 40]
+
+
+def test_retry_delay_does_not_overflow_with_a_float_delay():
+    listener = make_listener(ScriptedConnect([]))
+    listener.retry_delay = 5.0
+    listener._retry_count = 5000
+    assert listener._next_delay() == 60
+
+
+@pytest.mark.asyncio
+async def test_photo_reply_is_passed_on():
+    listener = make_listener(ScriptedConnect([]))
+    handler = AsyncMock()
+    listener.set_message_handler(handler)
+    photo_reply = {
+        "envelope": {
+            "sourceNumber": "+15551111111",
+            "dataMessage": {
+                "timestamp": 3,
+                "message": None,
+                "attachments": [{"contentType": "image/jpeg"}],
+                "quote": {"id": 1, "authorNumber": "+15550000000"},
+            },
+        }
+    }
+    await listener._handle_message(json.dumps(photo_reply))
+    handler.assert_awaited_once_with(photo_reply)

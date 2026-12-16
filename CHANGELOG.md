@@ -13,11 +13,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`signal_gateway.send_reaction` action**: adds or removes an emoji reaction on a message identified by its timestamp (author defaults to the integration's own number)
 - **`signal_gateway.delete_message` action**: deletes for everyone a message the integration's account sent, identified by its timestamp
 - **`signal_gateway_reaction` event**: fired for each emoji reaction (added or removed) received, with the emoji, the sender, the conversation (`group_id`, ready-to-use `recipient`) and the targeted message (`target_author`, `target_timestamp`, `target_is_own`)
-- **`signal_gateway_reply` event**: fired for each quoted reply, with the reply text and the quoted message (`target_timestamp`, `target_text`, `target_is_own`); the raw `signal_received` event is still fired as well
+- **`signal_gateway_reply` event**: fired for each quoted reply, with the reply text and the quoted message (`target_timestamp`, `target_text`, `target_is_own`); the raw `signal_received` event is still fired as well (text replies only); a reply with only a photo or a sticker fires `signal_gateway_reply` with an empty `message`
+- `target_is_own` recognises the integration's account whatever the formatting of its number, by the envelope's `account` field, and by the account's UUID once seen
 
 ### Changed
 
-- **WebSocket listener**: pings the connection every 20 s, so a half-open connection (signal-cli-rest-api restarted) is detected and reopened, and retries forever with a delay doubling from 5 s up to 60 s instead of giving up after 10 attempts
+- **WebSocket listener**: pings the connection every 20 s, so a half-open connection (signal-cli-rest-api restarted) is detected and reopened, and retries forever with a delay doubling from 5 s up to 60 s instead of giving up after 10 attempts; a connection closed less than 30 s after opening counts as a failed attempt, so it backs off too
+
+### Fixed
+
+- Reloading the entry no longer stacks one more update listener each time (the reload goes through Home Assistant, which removes it)
+- Cancelling the WebSocket listener task is no longer swallowed (it used to reconnect)
 
 ## [0.1.0] - 2026-02-01
 

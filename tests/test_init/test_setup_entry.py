@@ -41,6 +41,10 @@ async def test_setup_entry_basic_without_websocket(mock_hass, mock_entry):
         ]
         mock_hass.config_entries.async_forward_entry_setups.assert_called_once()
         mock_entry.add_update_listener.assert_called_once()
+        # The listener's remover is handed to HA, so reloads do not stack them
+        mock_entry.async_on_unload.assert_called_once_with(
+            mock_entry.add_update_listener.return_value
+        )
 
 
 @pytest.mark.asyncio

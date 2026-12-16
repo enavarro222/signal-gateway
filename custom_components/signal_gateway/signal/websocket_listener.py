@@ -5,16 +5,17 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from typing import Any, Callable, Dict, Optional
 
 import aiohttp
 
-from .envelope import is_reaction, is_text_message
+from .envelope import is_reaction, is_reply, is_text_message
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class SignalWebSocketListener:
+class SignalWebSocketListener:  # pylint: disable=too-many-instance-attributes
     """Listen for incoming Signal messages via WebSocket."""
 
     # Maximum number of consecutive failed connections before giving up; None
@@ -25,6 +26,9 @@ class SignalWebSocketListener:
     # Ping period (s): a half-open connection (signal-cli-rest-api restarted
     # without closing it) is detected and reopened instead of staying silent.
     heartbeat: float = 20
+    # A connection that stays up at least this long (s) counts as a success and
+    # resets the backoff; one closed sooner counts as a failed attempt.
+    stable_after: float = 30
 
     def __init__(
         self, api_url: str, phone_number: str, session: aiohttp.ClientSession
@@ -37,6 +41,8 @@ class SignalWebSocketListener:
         self._message_handler: Optional[Callable[[dict[str, Any]], Any]] = None
         self._running = False
         self._retry_count = 0  # consecutive failed connections
+        self._connected_at: Optional[float] = None  # monotonic time of connection
+        self._clock: Callable[[], float] = time.monotonic
 
     def set_message_handler(self, handler: Callable[[dict[str, Any]], Any]) -> None:
         """Set the callback handler for incoming messages."""
@@ -72,38 +78,44 @@ class SignalWebSocketListener:
 
         try:
             while self._running:
+                self._connected_at = None
+                error: Optional[Exception] = None
                 try:
                     await self._connect_and_listen(ws_url)
-                    _LOGGER.info("Signal WebSocket closed, reconnecting")
                 except asyncio.CancelledError:
                     _LOGGER.info("WebSocket listener task cancelled")
                     raise
                 except Exception as err:  # pylint: disable=broad-except
-                    if not self._running:
-                        break
-                    self._retry_count += 1
-                    if (
-                        self.max_retries is not None
-                        and self._retry_count > self.max_retries
-                    ):
-                        _LOGGER.error(
-                            "Failed to connect to Signal WebSocket after %d retries: %s",
-                            self.max_retries,
-                            err,
-                        )
-                        self._running = False
-                        break
-                    # Warn for the first attempts, then once in a while only.
-                    log = (
-                        _LOGGER.warning
-                        if self._retry_count <= 10 or self._retry_count % 10 == 0
-                        else _LOGGER.debug
+                    error = err
+                if not self._running:
+                    break
+                if self._was_stable():
+                    self._retry_count = 0
+                self._retry_count += 1
+                if (
+                    self.max_retries is not None
+                    and self._retry_count > self.max_retries
+                ):
+                    _LOGGER.error(
+                        "Failed to connect to Signal WebSocket after %d retries: %s",
+                        self.max_retries,
+                        error or "connection closed right after opening",
                     )
-                    log(
+                    self._running = False
+                    break
+                # Log the first attempts, then once in a while only.
+                verbose = self._retry_count <= 10 or self._retry_count % 10 == 0
+                if error is not None:
+                    (_LOGGER.warning if verbose else _LOGGER.debug)(
                         "Failed to connect to Signal WebSocket (attempt %d): %s. "
                         "Retrying in %d seconds...",
                         self._retry_count,
-                        err,
+                        error,
+                        self._next_delay(),
+                    )
+                else:
+                    (_LOGGER.info if verbose else _LOGGER.debug)(
+                        "Signal WebSocket closed, reconnecting in %d seconds",
                         self._next_delay(),
                     )
                 if self._running:
@@ -117,10 +129,18 @@ class SignalWebSocketListener:
         finally:
             _LOGGER.info("WebSocket listener stopped")
 
+    def _was_stable(self) -> bool:
+        """Whether the last connection opened and stayed up long enough."""
+        return (
+            self._connected_at is not None
+            and self._clock() - self._connected_at >= self.stable_after
+        )
+
     def _next_delay(self) -> float:
         """Delay before the next attempt: doubles with each failure, bounded."""
         failures = max(self._retry_count, 1)
-        return min(self.retry_delay * 2 ** (failures - 1), self.max_retry_delay)
+        # Bounded exponent: no float overflow however long the outage lasts.
+        return min(self.retry_delay * 2 ** min(failures - 1, 16), self.max_retry_delay)
 
     async def _connect_and_listen(self, ws_url: str) -> None:
         """Connect to WebSocket and listen for messages."""
@@ -130,7 +150,7 @@ class SignalWebSocketListener:
             ws_url, timeout=timeout, heartbeat=self.heartbeat
         ) as websocket:
             _LOGGER.info("Connected to Signal WebSocket")
-            self._retry_count = 0
+            self._connected_at = self._clock()
             try:
                 async for msg in websocket:
                     if not self._running:
@@ -139,6 +159,7 @@ class SignalWebSocketListener:
                         break
             except asyncio.CancelledError:
                 _LOGGER.info("WebSocket listening task cancelled")
+                raise
             except Exception as err:
                 _LOGGER.error("Error processing WebSocket messages: %s", err)
                 raise
@@ -163,8 +184,8 @@ class SignalWebSocketListener:
         return True
 
     def is_received_msg(self, msg: Dict) -> bool:
-        """Whether the envelope is passed on: a text message or a reaction."""
-        return is_text_message(msg) or is_reaction(msg)
+        """Whether the envelope is passed on: a text message, a reaction or a reply."""
+        return is_text_message(msg) or is_reaction(msg) or is_reply(msg)
 
     async def _handle_message(self, message: str) -> None:
         try:
