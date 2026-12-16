@@ -46,3 +46,30 @@ async def test_signal_client_send_reaction():
     client._http_client.send_reaction.assert_awaited_once_with(
         "group.abc=", "✅", "+33612345678", 42, True
     )
+
+
+@pytest.mark.asyncio
+async def test_signal_client_delete_message():
+    client = SignalClient(
+        api_url="http://localhost:8080",
+        phone_number="+33612345678",
+        session=AsyncMock(),
+    )
+    client._http_client.remote_delete = AsyncMock(return_value=None)
+    await client.delete_message("group.abc=", 42)
+    client._http_client.remote_delete.assert_awaited_once_with("group.abc=", 42)
+
+
+@pytest.mark.asyncio
+async def test_signal_client_start_stop_listening():
+    client = SignalClient(
+        api_url="http://localhost:8080",
+        phone_number="+33612345678",
+        session=AsyncMock(),
+    )
+    client._ws_listener.connect = AsyncMock()
+    client._ws_listener.disconnect = AsyncMock()
+    await client.start_listening()
+    await client.stop_listening()
+    client._ws_listener.connect.assert_awaited_once()
+    client._ws_listener.disconnect.assert_awaited_once()

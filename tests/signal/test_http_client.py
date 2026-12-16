@@ -173,3 +173,43 @@ async def test_http_client_send_reaction_connection_error():
 
     with pytest.raises(aiohttp.ClientError):
         await client.send_reaction("+33698765432", "👍", "+33698765432", 42)
+
+
+@pytest.mark.asyncio
+async def test_http_client_remote_delete_sends_payload():
+    """A deletion is a DELETE on /v1/remote-delete/<number>."""
+    session = _session_with_status(201)
+    client = SignalHTTPClient(
+        api_url="http://localhost:8080/", phone_number="+33612345678", session=session
+    )
+
+    await client.remote_delete("group.abc=", 1795037877123)
+
+    args, kwargs = session.delete.call_args
+    assert args[0] == "http://localhost:8080/v1/remote-delete/+33612345678"
+    assert kwargs["json"] == {"recipient": "group.abc=", "timestamp": 1795037877123}
+
+
+@pytest.mark.asyncio
+async def test_http_client_remote_delete_api_error():
+    """An error status raises RuntimeError with the API text."""
+    session = _session_with_status(400, "message not found")
+    client = SignalHTTPClient(
+        api_url="http://localhost:8080", phone_number="+33612345678", session=session
+    )
+
+    with pytest.raises(RuntimeError, match="Signal API error: 400 - message not found"):
+        await client.remote_delete("+33698765432", 42)
+
+
+@pytest.mark.asyncio
+async def test_http_client_remote_delete_connection_error():
+    """Connection errors are propagated."""
+    session = AsyncMock()
+    session.delete = Mock(side_effect=aiohttp.ClientError("down"))
+    client = SignalHTTPClient(
+        api_url="http://localhost:8080", phone_number="+33612345678", session=session
+    )
+
+    with pytest.raises(aiohttp.ClientError):
+        await client.remote_delete("+33698765432", 42)

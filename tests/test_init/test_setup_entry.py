@@ -248,7 +248,10 @@ async def test_setup_entry_websocket_message_handler_error(mock_hass, mock_entry
         mock_hass.bus.async_fire.side_effect = Exception("Test error")
 
         # Handler should not raise exception
-        await handler({"test": "data"})
+        await handler(
+            {"envelope": {"dataMessage": {"message": "hello", "timestamp": 1}}}
+        )
+        mock_hass.bus.async_fire.assert_called_once()
 
 
 @pytest.mark.asyncio

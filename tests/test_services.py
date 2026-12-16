@@ -1,4 +1,4 @@
-"""Tests for the signal_gateway.send_message and signal_gateway.send_reaction actions."""
+"""Tests for the signal_gateway send_message, send_reaction and delete_message actions."""
 
 from unittest.mock import AsyncMock, MagicMock
 
@@ -10,6 +10,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from custom_components.signal_gateway.const import DOMAIN
 from custom_components.signal_gateway.services import (
+    SERVICE_DELETE_MESSAGE,
     SERVICE_SEND_MESSAGE,
     SERVICE_SEND_REACTION,
     async_setup_services,
@@ -24,6 +25,7 @@ def _client(number: str = OWN_NUMBER) -> MagicMock:
     client.phone_number = number
     client.send_message = AsyncMock(return_value={"timestamp": "1795037877123"})
     client.send_reaction = AsyncMock(return_value=None)
+    client.delete_message = AsyncMock(return_value=None)
     return client
 
 
@@ -143,6 +145,34 @@ async def test_send_reaction_api_error(hass: HomeAssistant, client) -> None:
             DOMAIN,
             SERVICE_SEND_REACTION,
             {"target": GROUP, "emoji": "✅", "target_timestamp": 42},
+            blocking=True,
+        )
+
+
+async def test_delete_message(hass: HomeAssistant, client) -> None:
+    await hass.services.async_call(
+        DOMAIN,
+        SERVICE_DELETE_MESSAGE,
+        {"target": "33611111111", "target_timestamp": "1795037877123"},
+        blocking=True,
+    )
+
+    client.delete_message.assert_awaited_once_with(
+        recipient="+33611111111", target_timestamp=1795037877123
+    )
+
+
+@pytest.mark.parametrize(
+    "error", [RuntimeError("Signal API error: 400"), aiohttp.ClientError("down")]
+)
+async def test_delete_message_api_error(hass: HomeAssistant, client, error) -> None:
+    client.delete_message.side_effect = error
+
+    with pytest.raises(HomeAssistantError, match="Failed to delete Signal message"):
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_DELETE_MESSAGE,
+            {"target": GROUP, "target_timestamp": 42},
             blocking=True,
         )
 

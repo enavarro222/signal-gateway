@@ -4,6 +4,7 @@ import asyncio
 import json
 from unittest.mock import AsyncMock
 
+import aiohttp
 import pytest
 
 from custom_components.signal_gateway.signal import websocket_listener
@@ -11,7 +12,7 @@ from custom_components.signal_gateway.signal.websocket_listener import (
     SignalWebSocketListener,
 )
 
-from .conftest import MockSession, MockWebSocketClient
+from .conftest import MockSession, MockWebSocketClient, MockWSMessage
 
 
 class ScriptedConnect:
@@ -31,7 +32,7 @@ class ScriptedConnect:
 
         class _Ctx:
             async def __aenter__(self):
-                if isinstance(step, Exception):
+                if isinstance(step, BaseException):
                     raise step
 
                 async def messages():
@@ -185,3 +186,64 @@ async def test_photo_reply_is_passed_on():
     }
     await listener._handle_message(json.dumps(photo_reply))
     handler.assert_awaited_once_with(photo_reply)
+
+
+@pytest.mark.asyncio
+async def test_cancel_while_connecting_stops_the_listener():
+    """A cancellation during a connection attempt ends _listen (no reconnect)."""
+    connect = ScriptedConnect([asyncio.CancelledError()])
+    listener = make_listener(connect)
+    listener._running = True
+
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(listener._listen(), timeout=5)
+    assert len(connect.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_websocket_error_and_unknown_frames():
+    """ERROR frames stop the connection; other frame types are skipped."""
+    listener = make_listener(ScriptedConnect([]))
+    websocket = MockWebSocketClient(lambda: None)
+    websocket._exception = RuntimeError("boom")
+    error = MockWSMessage(None, aiohttp.WSMsgType.ERROR)
+    ping = MockWSMessage(None, aiohttp.WSMsgType.PING)
+    assert await listener._process_ws_message(error, websocket) is False
+    assert await listener._process_ws_message(ping, websocket) is True
+
+
+@pytest.mark.asyncio
+async def test_error_while_reading_is_raised_for_a_reconnect():
+    """An error while reading the stream is re-raised, so _listen reconnects."""
+
+    class BrokenClient(MockWebSocketClient):
+        async def __anext__(self):
+            raise ValueError("broken stream")
+
+    class Ctx:
+        async def __aenter__(self):
+            return BrokenClient(lambda: None)
+
+        async def __aexit__(self, *exc):
+            return False
+
+    listener = make_listener(lambda *a, **k: Ctx())
+    listener._running = True
+    with pytest.raises(ValueError, match="broken stream"):
+        await listener._connect_and_listen("ws://x")
+
+
+@pytest.mark.asyncio
+async def test_disconnect_logs_task_errors(caplog):
+    """disconnect() survives a listener task that ended with an error."""
+    listener = make_listener(ScriptedConnect([]))
+
+    async def failing():
+        raise RuntimeError("task failed")
+
+    listener._task = asyncio.ensure_future(failing())
+    await asyncio.sleep(0)
+    caplog.set_level("ERROR")
+    await listener.disconnect()
+    assert "Error while disconnecting WebSocket" in caplog.text
+    assert listener._task is None
