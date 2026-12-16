@@ -42,19 +42,71 @@
   "services": {
     "send_message": {
       "name": "Envoyer un message",
-      "description": "Envoyer un message via Signal",
+      "description": "Envoie un message Signal à un destinataire et renvoie son horodatage Signal (pour réagir au message ou le reconnaître ensuite).",
       "fields": {
+        "config_entry_id": {
+          "name": "Signal Gateway",
+          "description": "Entrée de l'intégration à utiliser. Facultatif s'il n'y en a qu'une."
+        },
         "target": {
           "name": "Destinataire",
-          "description": "Numéro de téléphone ou ID de groupe à qui envoyer"
+          "description": "Numéro de téléphone (avec indicatif) ou identifiant de groupe (group.…)."
         },
         "message": {
           "name": "Message",
-          "description": "Contenu du message"
+          "description": "Contenu du message."
         },
-        "attachments": {
-          "name": "Pièces jointes",
-          "description": "Liste optionnelle d'URLs de pièces jointes"
+        "text_mode": {
+          "name": "Mode texte",
+          "description": "« normal » ou « styled » (**gras**, *italique*, ~barré~, `chasse fixe`, ||spoiler||)."
+        }
+      }
+    },
+    "send_reaction": {
+      "name": "Envoyer une réaction",
+      "description": "Ajoute ou retire une réaction emoji sur un message Signal identifié par son horodatage.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Signal Gateway",
+          "description": "Entrée de l'intégration à utiliser. Facultatif s'il n'y en a qu'une."
+        },
+        "target": {
+          "name": "Destinataire",
+          "description": "Conversation du message : numéro de téléphone ou identifiant de groupe (group.…)."
+        },
+        "emoji": {
+          "name": "Emoji",
+          "description": "Emoji de la réaction."
+        },
+        "target_timestamp": {
+          "name": "Horodatage du message",
+          "description": "Horodatage Signal (ms) du message visé, par exemple renvoyé par signal_gateway.send_message."
+        },
+        "target_author": {
+          "name": "Auteur du message",
+          "description": "Auteur du message (numéro ou UUID). Par défaut, le numéro de l'intégration."
+        },
+        "remove": {
+          "name": "Retirer",
+          "description": "Retire la réaction au lieu de l'ajouter."
+        }
+      }
+    },
+    "delete_message": {
+      "name": "Supprimer un message",
+      "description": "Supprime pour tout le monde un message Signal envoyé par le compte de l'intégration, désigné par son horodatage.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Signal Gateway",
+          "description": "Entrée de l'intégration à utiliser. Facultatif s'il n'y en a qu'une."
+        },
+        "target": {
+          "name": "Destinataire",
+          "description": "Conversation du message : numéro de téléphone ou identifiant de groupe (group.…)."
+        },
+        "target_timestamp": {
+          "name": "Horodatage du message",
+          "description": "Horodatage Signal (ms) du message à supprimer, par exemple celui renvoyé par signal_gateway.send_message."
         }
       }
     }

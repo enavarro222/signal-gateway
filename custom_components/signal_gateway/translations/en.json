@@ -41,20 +41,72 @@
   },
   "services": {
     "send_message": {
-      "name": "Send Message",
-      "description": "Send a message via Signal",
+      "name": "Send message",
+      "description": "Send a Signal message to one recipient and return its Signal timestamp (use it to react to or identify the message later).",
       "fields": {
+        "config_entry_id": {
+          "name": "Signal Gateway",
+          "description": "Integration entry to use. Optional when only one is configured."
+        },
         "target": {
           "name": "Target",
-          "description": "Phone number or group ID to send to"
+          "description": "Phone number (with country code) or group ID (group.…)."
         },
         "message": {
           "name": "Message",
-          "description": "Message content"
+          "description": "Message content."
         },
-        "attachments": {
-          "name": "Attachments",
-          "description": "Optional list of attachment URLs"
+        "text_mode": {
+          "name": "Text mode",
+          "description": "'normal' or 'styled' (**bold**, *italic*, ~strikethrough~, `monospace`, ||spoiler||)."
+        }
+      }
+    },
+    "send_reaction": {
+      "name": "Send reaction",
+      "description": "Add or remove an emoji reaction on a Signal message identified by its timestamp.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Signal Gateway",
+          "description": "Integration entry to use. Optional when only one is configured."
+        },
+        "target": {
+          "name": "Target",
+          "description": "Conversation of the message: phone number or group ID (group.…)."
+        },
+        "emoji": {
+          "name": "Emoji",
+          "description": "Reaction emoji."
+        },
+        "target_timestamp": {
+          "name": "Message timestamp",
+          "description": "Signal timestamp (ms) of the message to react to, e.g. returned by signal_gateway.send_message."
+        },
+        "target_author": {
+          "name": "Message author",
+          "description": "Author of the message (phone number or UUID). Defaults to the integration's own number."
+        },
+        "remove": {
+          "name": "Remove",
+          "description": "Remove the reaction instead of adding it."
+        }
+      }
+    },
+    "delete_message": {
+      "name": "Delete message",
+      "description": "Delete for everyone a Signal message sent by this integration's account, identified by its timestamp.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Signal Gateway",
+          "description": "Integration entry to use. Optional when only one is configured."
+        },
+        "target": {
+          "name": "Target",
+          "description": "Conversation of the message: phone number or group ID (group.…)."
+        },
+        "target_timestamp": {
+          "name": "Message timestamp",
+          "description": "Signal timestamp (ms) of the message to delete, e.g. returned by signal_gateway.send_message."
         }
       }
     }

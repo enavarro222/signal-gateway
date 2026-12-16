@@ -14,8 +14,9 @@ is the ability to receive messages from Signal Messenger REST API in real time u
 ## Features
 
 - ✨ **Notification Service** - Send Signal messages from Home Assistant (asynchronous REST API)
+- 🏷️ **Message timestamps & reactions** - `signal_gateway.send_message` returns the sent message timestamp, `signal_gateway.send_reaction` reacts to a message
 - 📱 **Message Reception** - WebSocket listener to capture incoming messages
-- 🔄 **Home Assistant Events** - Automatic relay to `signal_received` events
+- 🔄 **Home Assistant Events** - Automatic relay to `signal_received` events, plus `signal_gateway_reaction` and `signal_gateway_reply` for emoji reactions and quoted replies
 - ⚡ **Asynchronous** - Uses `aiohttp` for optimal performance
 - 🚀 **No External Dependencies** - No additional Python packages required
 
@@ -108,7 +109,7 @@ data:
 service: notify.signal
 data:
   message: "Hello everyone in the group!"
-  target: "group.Unp6dnAxbGZCWDNiVmpLdWFyYXlJQUFGRDladlFJbS81WVhwdEdDZHR5RT0="
+  target: "group.Wm1GclpXZHliM1Z3YVdSbWIzSmtiMk4xYldWdWRHRjBhVzl1TURBd01EQT0="
 ```
 
 > **Note:** To get your group ID, call the signal-cli-rest-api endpoint:
@@ -158,6 +159,38 @@ service: notify.signal
 data:
   message: "This goes to default recipients"
 ```
+
+### Get the Message Timestamp and React to a Message (Actions)
+
+`notify.<name>` cannot return data, so the integration also provides two actions in its own domain:
+
+- `signal_gateway.send_message` sends a text message to **one** target and returns its Signal `timestamp` (ms). That timestamp identifies the message: keep it to react to the message later, or to recognize a reaction/quote that targets it.
+- `signal_gateway.send_reaction` adds (or, with `remove: true`, removes) an emoji reaction on a message identified by its timestamp. `target_author` defaults to the integration's own number, i.e. reacting to a message Home Assistant sent.
+
+Both take an optional `config_entry_id`, needed only when several Signal Gateway entries are configured.
+
+```yaml
+# Send, and keep the timestamp
+- action: signal_gateway.send_message
+  data:
+    target: "group.Wm1GclpXZH..."
+    message: "🧺 The washing machine is done"
+  response_variable: sent
+- action: input_text.set_value
+  target:
+    entity_id: input_text.washer_message_timestamp
+  data:
+    value: "{{ sent.timestamp }}"
+
+# Later: mark that message as handled
+- action: signal_gateway.send_reaction
+  data:
+    target: "group.Wm1GclpXZH..."
+    emoji: "✅"
+    target_timestamp: "{{ states('input_text.washer_message_timestamp') }}"
+```
+
+Response of `signal_gateway.send_message`: `{"target": "group.Wm1GclpXZH...", "timestamp": 1795037877123}` (`timestamp` is `null` if the API did not return one).
 
 ### Text Formatting
 
@@ -225,6 +258,46 @@ automation:
         data:
           message: "Welcome home!"
           target: "{{ trigger.event.data.sender }}"
+```
+
+### Reactions and Quoted Replies
+
+Emoji reactions fire a `signal_gateway_reaction` event, quoted replies a
+`signal_gateway_reply` event (on top of `signal_received`). Their data is flat:
+
+| Field | Description |
+|-------|-------------|
+| `source`, `source_number`, `source_uuid`, `source_name` | Who reacted or replied |
+| `group_id` | Group internal id, empty for a direct message |
+| `recipient` | Where to answer (`target` of `send_message` / `send_reaction`): `group.…` or the sender's number |
+| `timestamp` | Timestamp (ms) of the reaction or reply |
+| `target_author`, `target_timestamp` | Author and sent timestamp (ms) of the targeted message |
+| `target_is_own` | `true` when the targeted message was sent by this integration's number |
+| `emoji`, `remove` | Reaction only: the emoji, and whether it was removed |
+| `message`, `target_text` | Reply only: the reply text, and the quoted text |
+
+`target_timestamp` is the timestamp `signal_gateway.send_message` returns, so an
+automation can tell which of its messages was acknowledged:
+
+```yaml
+automation:
+  - alias: "Acknowledge a reminder with a reaction"
+    triggers:
+      - trigger: event
+        event_type: signal_gateway_reaction
+        event_data:
+          target_is_own: true
+          remove: false
+    conditions:
+      - condition: template
+        value_template: >
+          {{ trigger.event.data.target_timestamp == states('input_text.reminder_ts') | int(0) }}
+    actions:
+      - action: signal_gateway.send_reaction
+        data:
+          target: "{{ trigger.event.data.recipient }}"
+          emoji: "✅"
+          target_timestamp: "{{ trigger.event.data.target_timestamp }}"
 ```
 
 ## Configuration

@@ -93,3 +93,90 @@ class SignalHTTPClient:  # pylint: disable=too-few-public-methods
         except aiohttp.ClientError as err:
             _LOGGER.error("Error connecting to Signal API: %s", err)
             raise
+
+    async def send_reaction(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        self,
+        recipient: str,
+        emoji: str,
+        target_author: str,
+        target_timestamp: int,
+        remove: bool = False,
+    ) -> None:
+        """Add (or remove) an emoji reaction on an existing message.
+
+        Args:
+            recipient: Phone number or group ID ("group.…") of the conversation
+            emoji: The reaction emoji
+            target_author: Phone number or UUID of the author of the target message
+            target_timestamp: Timestamp (ms) of the target message
+            remove: Remove the reaction instead of adding it
+
+        Raises:
+            RuntimeError: If the API answers with an error status
+            aiohttp.ClientError: If the API cannot be reached
+        """
+        payload = {
+            "recipient": recipient,
+            "reaction": emoji,
+            "target_author": target_author,
+            "timestamp": target_timestamp,
+        }
+        request = self.session.delete if remove else self.session.post
+
+        _LOGGER.debug(
+            "%s reaction %s on message %s in %s",
+            "Removing" if remove else "Sending",
+            emoji,
+            target_timestamp,
+            recipient,
+        )
+
+        try:
+            async with request(
+                f"{self.api_url}/v1/reactions/{self.phone_number}",
+                json=payload,
+                timeout=aiohttp.ClientTimeout(total=30),
+            ) as response:
+                if response.status >= 300:
+                    response_text = await response.text()
+                    _LOGGER.error(
+                        "Signal API error: %s - %s", response.status, response_text
+                    )
+                    raise RuntimeError(
+                        f"Signal API error: {response.status} - {response_text}"
+                    )
+        except aiohttp.ClientError as err:
+            _LOGGER.error("Error connecting to Signal API: %s", err)
+            raise
+
+    async def remote_delete(self, recipient: str, target_timestamp: int) -> None:
+        """Delete for everyone a message this account sent.
+
+        Args:
+            recipient: Phone number or group ID ("group.…") of the conversation
+            target_timestamp: Timestamp (ms) of the message to delete
+
+        Raises:
+            RuntimeError: If the API answers with an error status
+            aiohttp.ClientError: If the API cannot be reached
+        """
+        payload = {"recipient": recipient, "timestamp": target_timestamp}
+        _LOGGER.debug("Deleting message %s in %s", target_timestamp, recipient)
+
+        try:
+            async with self.session.delete(
+                f"{self.api_url}/v1/remote-delete/{self.phone_number}",
+                json=payload,
+                timeout=aiohttp.ClientTimeout(total=30),
+            ) as response:
+                if response.status >= 300:
+                    response_text = await response.text()
+                    _LOGGER.error(
+                        "Signal API error: %s - %s", response.status, response_text
+                    )
+                    raise RuntimeError(
+                        f"Signal API error: {response.status} - {response_text}"
+                    )
+        except aiohttp.ClientError as err:
+            _LOGGER.error("Error connecting to Signal API: %s", err)
+            raise

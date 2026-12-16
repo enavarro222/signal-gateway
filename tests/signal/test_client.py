@@ -23,3 +23,26 @@ def test_signal_client_set_message_handler():
     handler = lambda msg: None
     client.set_message_handler(handler)
     assert client._ws_listener._message_handler == handler
+
+
+def test_signal_client_phone_number():
+    client = SignalClient(
+        api_url="http://localhost:8080",
+        phone_number="+33612345678",
+        session=AsyncMock(),
+    )
+    assert client.phone_number == "+33612345678"
+
+
+@pytest.mark.asyncio
+async def test_signal_client_send_reaction():
+    client = SignalClient(
+        api_url="http://localhost:8080",
+        phone_number="+33612345678",
+        session=AsyncMock(),
+    )
+    client._http_client.send_reaction = AsyncMock(return_value=None)
+    await client.send_reaction("group.abc=", "✅", "+33612345678", 42, remove=True)
+    client._http_client.send_reaction.assert_awaited_once_with(
+        "group.abc=", "✅", "+33612345678", 42, True
+    )

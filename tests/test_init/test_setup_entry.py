@@ -10,7 +10,9 @@ from custom_components.signal_gateway.const import (
     CONF_SIGNAL_CLI_REST_API_URL,
     CONF_WEBSOCKET_ENABLED,
     DOMAIN,
+    EVENT_SIGNAL_REACTION,
     EVENT_SIGNAL_RECEIVED,
+    EVENT_SIGNAL_REPLY,
 )
 
 
@@ -133,14 +135,93 @@ async def test_setup_entry_websocket_message_handler(mock_hass, mock_entry):
         # Get the message handler that was registered
         handler = mock_client.set_message_handler.call_args[0][0]
 
-        # Call the handler with test data
-        test_data = {"sender": "+1234567890", "message": "Test message"}
+        # Call the handler with a plain text message
+        test_data = {
+            "envelope": {
+                "source": "+1234567890",
+                "dataMessage": {"message": "Test message", "timestamp": 1},
+            }
+        }
         await handler(test_data)
 
-        # Verify event was fired
+        # Verify event was fired, with the raw envelope
         mock_hass.bus.async_fire.assert_called_once_with(
             EVENT_SIGNAL_RECEIVED, test_data
         )
+
+
+@pytest.mark.asyncio
+async def test_setup_entry_websocket_reaction_fires_reaction_event(
+    mock_hass, mock_entry
+):
+    """A reaction fires signal_gateway_reaction only (no text, no signal_received)."""
+    with patch("custom_components.signal_gateway.async_get_clientsession"), patch(
+        "custom_components.signal_gateway.SignalClient"
+    ) as mock_client_class:
+        mock_client = MagicMock()
+        mock_client.start_listening = AsyncMock()
+        mock_client_class.return_value = mock_client
+
+        await async_setup_entry(mock_hass, mock_entry)
+        handler = mock_client.set_message_handler.call_args[0][0]
+
+        await handler(
+            {
+                "envelope": {
+                    "sourceNumber": "+5550001",
+                    "dataMessage": {
+                        "timestamp": 2,
+                        "message": None,
+                        "reaction": {
+                            "emoji": "👍",
+                            "targetAuthorNumber": "+1234567890",
+                            "targetSentTimestamp": 1,
+                            "isRemove": False,
+                        },
+                    },
+                }
+            }
+        )
+
+        mock_hass.bus.async_fire.assert_called_once()
+        event_type, payload = mock_hass.bus.async_fire.call_args[0]
+        assert event_type == EVENT_SIGNAL_REACTION
+        assert payload["emoji"] == "👍"
+        assert payload["target_timestamp"] == 1
+        # target_is_own compares with the entry's phone number
+        assert payload["target_is_own"] is True
+
+
+@pytest.mark.asyncio
+async def test_setup_entry_websocket_reply_fires_both_events(mock_hass, mock_entry):
+    """A quoted reply fires signal_received (raw) and signal_gateway_reply."""
+    with patch("custom_components.signal_gateway.async_get_clientsession"), patch(
+        "custom_components.signal_gateway.SignalClient"
+    ) as mock_client_class:
+        mock_client = MagicMock()
+        mock_client.start_listening = AsyncMock()
+        mock_client_class.return_value = mock_client
+
+        await async_setup_entry(mock_hass, mock_entry)
+        handler = mock_client.set_message_handler.call_args[0][0]
+
+        data = {
+            "envelope": {
+                "sourceNumber": "+5550001",
+                "dataMessage": {
+                    "timestamp": 2,
+                    "message": "done",
+                    "quote": {"id": 1, "authorNumber": "+1234567890", "text": "x"},
+                },
+            }
+        }
+        await handler(data)
+
+        fired = [c[0] for c in mock_hass.bus.async_fire.call_args_list]
+        assert fired[0] == (EVENT_SIGNAL_RECEIVED, data)
+        assert fired[1][0] == EVENT_SIGNAL_REPLY
+        assert fired[1][1]["message"] == "done"
+        assert fired[1][1]["target_timestamp"] == 1
 
 
 @pytest.mark.asyncio

@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-11-18
+
+### Added
+
+- **`signal_gateway.send_message` action**: sends a text message to one target and returns the Signal timestamp of the sent message (`response_variable`)
+- **`signal_gateway.send_reaction` action**: adds or removes an emoji reaction on a message identified by its timestamp (author defaults to the integration's own number)
+- **`signal_gateway.delete_message` action**: deletes for everyone a message the integration's account sent, identified by its timestamp
+- **`signal_gateway_reaction` event**: fired for each emoji reaction (added or removed) received, with the emoji, the sender, the conversation (`group_id`, ready-to-use `recipient`) and the targeted message (`target_author`, `target_timestamp`, `target_is_own`)
+- **`signal_gateway_reply` event**: fired for each quoted reply, with the reply text and the quoted message (`target_timestamp`, `target_text`, `target_is_own`); the raw `signal_received` event is still fired as well
+
+### Changed
+
+- **WebSocket listener**: pings the connection every 20 s, so a half-open connection (signal-cli-rest-api restarted) is detected and reopened, and retries forever with a delay doubling from 5 s up to 60 s instead of giving up after 10 attempts
+
 ## [0.1.0] - 2026-02-01
 
 ### Added

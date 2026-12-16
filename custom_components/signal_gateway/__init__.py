@@ -10,6 +10,7 @@ from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     CONF_PHONE_NUMBER,
@@ -17,14 +18,27 @@ from .const import (
     CONF_SIGNAL_CLI_REST_API_URL,
     CONF_WEBSOCKET_ENABLED,
     DOMAIN,
+    EVENT_SIGNAL_REACTION,
     EVENT_SIGNAL_RECEIVED,
+    EVENT_SIGNAL_REPLY,
 )
 from .signal import SignalClient
+from .signal.envelope import is_text_message, parse_reaction, parse_reply
 from .notify import async_unload_notify_service
+from .services import async_setup_services
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [Platform.NOTIFY]
+
+# pylint: disable-next=invalid-name
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, _config: ConfigType) -> bool:
+    """Register the integration actions (once, whatever the number of entries)."""
+    async_setup_services(hass)
+    return True
 
 
 def parse_recipients(recipients_str: str) -> list[str]:
@@ -115,12 +129,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if websocket_enabled:
 
         async def _handle_message(data: dict) -> None:
-            """Handle incoming Signal messages."""
+            """Fire the events matching an incoming envelope."""
             try:
-                hass.bus.async_fire(
-                    EVENT_SIGNAL_RECEIVED,
-                    data,
-                )
+                # Text messages, quoted replies included: raw envelope, as before.
+                if is_text_message(data):
+                    hass.bus.async_fire(EVENT_SIGNAL_RECEIVED, data)
+                reply = parse_reply(data, phone_number)
+                if reply is not None:
+                    hass.bus.async_fire(EVENT_SIGNAL_REPLY, reply)
+                reaction = parse_reaction(data, phone_number)
+                if reaction is not None:
+                    hass.bus.async_fire(EVENT_SIGNAL_REACTION, reaction)
             except Exception as err:  # pylint: disable=broad-except
                 _LOGGER.error("Error processing Signal message: %s", err)
 

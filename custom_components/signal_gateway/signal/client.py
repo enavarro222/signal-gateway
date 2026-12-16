@@ -48,6 +48,41 @@ class SignalClient:
             target, message, base64_attachments, text_mode
         )
 
+    @property
+    def phone_number(self) -> str:
+        """Phone number of the Signal account used by this client."""
+        return self._http_client.phone_number
+
+    async def send_reaction(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        self,
+        recipient: str,
+        emoji: str,
+        target_author: str,
+        target_timestamp: int,
+        remove: bool = False,
+    ) -> None:
+        """Add (or remove) an emoji reaction on an existing message.
+
+        Args:
+            recipient: Phone number or group ID ("group.…") of the conversation
+            emoji: The reaction emoji
+            target_author: Phone number or UUID of the author of the target message
+            target_timestamp: Timestamp (ms) of the target message
+            remove: Remove the reaction instead of adding it
+        """
+        await self._http_client.send_reaction(
+            recipient, emoji, target_author, target_timestamp, remove
+        )
+
+    async def delete_message(self, recipient: str, target_timestamp: int) -> None:
+        """Delete for everyone a message this account sent.
+
+        Args:
+            recipient: Phone number or group ID ("group.…") of the conversation
+            target_timestamp: Timestamp (ms) of the message to delete
+        """
+        await self._http_client.remote_delete(recipient, target_timestamp)
+
     def set_message_handler(self, handler: Callable[[dict[str, Any]], Any]) -> None:
         """Set the callback handler for incoming WebSocket messages.
 

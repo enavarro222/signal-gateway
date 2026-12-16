@@ -1,0 +1,77 @@
+send_message:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: signal_gateway
+    target:
+      required: true
+      example: "+33612345678"
+      selector:
+        text:
+    message:
+      required: true
+      example: "Hello from Home Assistant!"
+      selector:
+        text:
+          multiline: true
+    text_mode:
+      default: normal
+      selector:
+        select:
+          options:
+            - normal
+            - styled
+
+send_reaction:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: signal_gateway
+    target:
+      required: true
+      example: "group.Wm1GclpXZH..."
+      selector:
+        text:
+    emoji:
+      required: true
+      example: "✅"
+      selector:
+        text:
+    target_timestamp:
+      required: true
+      example: 1795037877123
+      selector:
+        number:
+          min: 0
+          max: 9999999999999
+          mode: box
+    target_author:
+      example: "+33612345678"
+      selector:
+        text:
+    remove:
+      default: false
+      selector:
+        boolean:
+
+delete_message:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: signal_gateway
+    target:
+      required: true
+      example: "group.Wm1GclpXZH..."
+      selector:
+        text:
+    target_timestamp:
+      required: true
+      example: 1795037877123
+      selector:
+        number:
+          min: 0
+          max: 9999999999999
+          mode: box
