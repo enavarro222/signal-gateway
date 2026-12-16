@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Reloading the entry no longer stacks one more update listener each time (the reload goes through Home Assistant, which removes it)
 - Cancelling the WebSocket listener task is no longer swallowed (it used to reconnect)
+- README: the `signal_received` examples read `data.message` and `data.sender`, which do not exist; the event data is the raw envelope (`data.envelope.dataMessage.message`, `data.envelope.sourceNumber`)
 
 ## [0.1.0] - 2026-02-01
 

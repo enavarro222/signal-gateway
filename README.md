@@ -14,8 +14,8 @@ is the ability to receive messages from Signal Messenger REST API in real time u
 ## Features
 
 - ✨ **Notification Service** - Send Signal messages from Home Assistant (asynchronous REST API)
-- 🏷️ **Message timestamps & reactions** - `signal_gateway.send_message` returns the sent message timestamp, `signal_gateway.send_reaction` reacts to a message
-- 📱 **Message Reception** - WebSocket listener to capture incoming messages
+- 🏷️ **Message timestamps & reactions** - `signal_gateway.send_message` returns the sent message timestamp, `signal_gateway.send_reaction` reacts to a message, `signal_gateway.delete_message` deletes it for everyone
+- 📱 **Message Reception** - WebSocket listener to capture incoming messages, with a keepalive ping and automatic reconnection (it never gives up while the API is down)
 - 🔄 **Home Assistant Events** - Automatic relay to `signal_received` events, plus `signal_gateway_reaction` and `signal_gateway_reply` for emoji reactions and quoted replies
 - ⚡ **Asynchronous** - Uses `aiohttp` for optimal performance
 - 🚀 **No External Dependencies** - No additional Python packages required
@@ -236,16 +236,20 @@ data:
 
 ### Receive Messages (Event Automation)
 
-When WebSocket listener is enabled, incoming messages trigger `signal_received` events:
+When WebSocket listener is enabled, each incoming text message fires a
+`signal_received` event. Its data is the envelope as signal-cli-rest-api sends
+it: the text is in `envelope.dataMessage.message`, the sender in
+`envelope.sourceNumber` (or `envelope.sourceUuid`), the group, if any, in
+`envelope.dataMessage.groupInfo.groupId`.
 
 ```yaml
 automation:
   - alias: "Log received Signal messages"
-    trigger:
-      platform: event
-      event_type: signal_received
-    action:
-      - service: logger.log
+    triggers:
+      - trigger: event
+        event_type: signal_received
+    actions:
+      - action: logger.log
         data:
           message: "Message received: {{ trigger.event.data }}"
 ```
@@ -254,23 +258,25 @@ automation:
 ```yaml
 automation:
   - alias: "Respond to home command"
-    trigger:
-      platform: event
-      event_type: signal_received
-    condition:
+    triggers:
+      - trigger: event
+        event_type: signal_received
+    conditions:
       - condition: template
-        value_template: "{{ 'home' in trigger.event.data.message | lower }}"
-    action:
-      - service: notify.signal
+        value_template: >
+          {{ 'home' in trigger.event.data.envelope.dataMessage.message | lower }}
+    actions:
+      - action: notify.signal
         data:
           message: "Welcome home!"
-          target: "{{ trigger.event.data.sender }}"
+          target: "{{ trigger.event.data.envelope.sourceNumber }}"
 ```
 
 ### Reactions and Quoted Replies
 
 Emoji reactions fire a `signal_gateway_reaction` event, quoted replies a
-`signal_gateway_reply` event (on top of `signal_received`). Their data is flat:
+`signal_gateway_reply` event (a reply with text also fires `signal_received`;
+reactions and replies with only a photo or a sticker do not). Their data is flat:
 
 | Field | Description |
 |-------|-------------|

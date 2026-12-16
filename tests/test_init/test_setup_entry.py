@@ -249,3 +249,45 @@ async def test_setup_entry_websocket_message_handler_error(mock_hass, mock_entry
 
         # Handler should not raise exception
         await handler({"test": "data"})
+
+
+@pytest.mark.asyncio
+async def test_setup_entry_handler_learns_own_uuid(mock_hass, mock_entry):
+    """The handler remembers the account's UUID between envelopes."""
+    own_uuid = "f7ed0a67-e5b9-46c9-b381-dde4e4f16b9f"
+    with patch("custom_components.signal_gateway.async_get_clientsession"), patch(
+        "custom_components.signal_gateway.SignalClient"
+    ) as mock_client_class:
+        mock_client = MagicMock()
+        mock_client.start_listening = AsyncMock()
+        mock_client_class.return_value = mock_client
+
+        await async_setup_entry(mock_hass, mock_entry)
+        handler = mock_client.set_message_handler.call_args[0][0]
+
+        def reaction(**target):
+            return {
+                "envelope": {
+                    "sourceNumber": "+5550001",
+                    "dataMessage": {
+                        "timestamp": 2,
+                        "message": None,
+                        "reaction": {
+                            "emoji": "👍",
+                            "targetSentTimestamp": 1,
+                            "isRemove": False,
+                            **target,
+                        },
+                    },
+                }
+            }
+
+        # Author by number and UUID: recognised by number, UUID learnt
+        await handler(
+            reaction(targetAuthorNumber="+1234567890", targetAuthorUuid=own_uuid)
+        )
+        # Later, author by UUID only: recognised thanks to the learnt UUID
+        await handler(reaction(targetAuthor=own_uuid))
+
+        payloads = [c[0][1] for c in mock_hass.bus.async_fire.call_args_list]
+        assert [p["target_is_own"] for p in payloads] == [True, True]
