@@ -1,32 +1,25 @@
-.PHONY: tests run install-hooks check lint format
+.PHONY: venv lint test quality-scale check run
 
-PYTHON_DIR = custom_components/signal_gateway
-PYTHON_FILES = $(shell find $(PYTHON_DIR) -name "*.py" -type f)
+# Heavy jobs are run through musette-limited when it exists (resource limits).
+LIMIT := $(shell command -v musette-limited 2>/dev/null)
+PY := .venv/bin/python
 
-install-hooks:
-	@echo "🔗 Installing git hooks..."
-	@mkdir -p .git/hooks
-	@cp .githooks/pre-commit .git/hooks/pre-commit
-	@chmod +x .git/hooks/pre-commit
-	@echo "✅ Git hooks installed"
-
-check: format lint
-	@echo "✅ All checks passed"
-
-format:
-	@echo "📝 Checking code format with black..."
-	@black --check $(PYTHON_FILES)
+venv:
+	uv venv --python 3.14 .venv
+	uv pip install --python $(PY) -r requirements-dev.txt
 
 lint:
-	@echo "🔗 Linting with pylint..."
-	@pylint $(PYTHON_FILES)
-	@echo "🎯 Type checking with mypy..."
-	@mypy $(PYTHON_DIR) --ignore-missing-imports
+	$(PY) -m ruff format --check custom_components tests
+	$(PY) -m ruff check custom_components tests
+	$(LIMIT) $(PY) -m mypy
 
-tests:
-	PYTHONPATH=./ pytest -x -vv --log-level=DEBUG --doctest-modules --cov=custom_components/signal_gateway --cov-report=term --cov-report=xml:coverage.xml custom_components/signal_gateway tests/
+test:
+	$(LIMIT) $(PY) -m pytest -q --doctest-modules custom_components/signal_gateway tests --cov=custom_components/signal_gateway --cov-report=term-missing --cov-fail-under=95
+
+quality-scale:
+	script/check-quality-scale.sh
+
+check: lint test quality-scale
 
 run:
-	@echo "🚀 Démarrage de Home Assistant..."
-	python -m homeassistant -c config --debug
-
+	$(PY) -m homeassistant -c config --debug

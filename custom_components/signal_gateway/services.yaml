@@ -5,20 +5,40 @@ send_message:
         config_entry:
           integration: signal_gateway
     target:
-      required: true
       example: "+33612345678"
       selector:
         text:
+          multiple: true
     message:
       required: true
       example: "Hello from Home Assistant!"
       selector:
         text:
           multiline: true
+    title:
+      example: "Alert"
+      selector:
+        text:
+    attachments:
+      example: "/config/www/camera_snapshot.jpg"
+      selector:
+        text:
+          multiple: true
+    urls:
+      example: "https://example.com/image.jpg"
+      selector:
+        text:
+          type: url
+          multiple: true
+    verify_ssl:
+      default: true
+      selector:
+        boolean:
     text_mode:
       default: normal
       selector:
         select:
+          translation_key: text_mode
           options:
             - normal
             - styled

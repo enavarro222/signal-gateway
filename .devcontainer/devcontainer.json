@@ -1,6 +1,6 @@
 {
   "name": "Home Assistant Dev",
-  "image": "mcr.microsoft.com/devcontainers/python:3.13",
+  "image": "mcr.microsoft.com/devcontainers/python:3.14",
   "forwardPorts": [
     8123
   ],
@@ -16,7 +16,7 @@
       "extensions": [
         "ms-python.python",
         "ms-python.vscode-pylance",
-        "ms-python.black-formatter",
+        "charliermarsh.ruff",
         "redhat.vscode-yaml",
         "esbenp.prettier-vscode",
         "keesschollaart.vscode-home-assistant",
@@ -34,7 +34,7 @@
           "--extension-pkg-whitelist=homeassistant"
         ],
         "[python]": {
-          "editor.defaultFormatter": "ms-python.black-formatter",
+          "editor.defaultFormatter": "charliermarsh.ruff",
           "editor.formatOnSave": true,
           "editor.codeActionsOnSave": {
             "source.organizeImports": "explicit"

@@ -2,63 +2,159 @@
   "config": {
     "step": {
       "user": {
-        "title": "Signal Gateway Configuration",
-        "description": "Configure Signal Gateway integration",
+        "title": "Signal account",
+        "description": "Connect to a [signal-cli-rest-api]({docs_url}) server and one of its registered accounts. The connection and the account are checked.",
         "data": {
-          "name": "Name",
-          "signal_cli_rest_api_url": "Signal CLI REST API URL",
-          "phone_number": "Phone Number (Signal sender number)",
-          "websocket_enabled": "Enable WebSocket listener for incoming messages",
-          "recipients": "Default Recipients (one per line)"
+          "signal_cli_rest_api_url": "signal-cli-rest-api URL",
+          "phone_number": "Signal phone number"
         },
         "data_description": {
-          "recipients": "Phone numbers to send to by default when no target is specified. Enter one number per line with country code, e.g. +1234567890"
+          "signal_cli_rest_api_url": "Address of your signal-cli-rest-api server, for example http://192.168.1.10:8080.",
+          "phone_number": "Number of the Signal account registered on that server, with its country code, for example +33612345678."
         }
       },
-      "init": {
-        "title": "Signal Gateway Options",
-        "description": "Configure Signal Gateway options",
+      "reconfigure": {
+        "title": "Change the connection",
+        "description": "The account cannot change: add another entry for another number.",
         "data": {
-          "name": "Name",
-          "signal_cli_rest_api_url": "Signal CLI REST API URL",
-          "phone_number": "Phone Number (Signal sender number)",
-          "websocket_enabled": "Enable WebSocket listener for incoming messages",
-          "recipients": "Default Recipients (one per line)"
+          "signal_cli_rest_api_url": "signal-cli-rest-api URL",
+          "phone_number": "Signal phone number"
         },
         "data_description": {
-          "recipients": "Phone numbers to send to by default when no target is specified. Enter one number per line with country code, e.g. +1234567890"
+          "signal_cli_rest_api_url": "Address of your signal-cli-rest-api server, for example http://192.168.1.10:8080.",
+          "phone_number": "Number of the Signal account registered on that server, with its country code, for example +33612345678."
         }
       }
     },
     "error": {
-      "invalid_url": "Invalid API URL",
-      "duplicate_service_name": "A Signal Gateway with this name already exists. Please choose a different name.",
-      "unknown": "Unknown error occurred"
+      "invalid_url": "The URL must start with http:// or https://.",
+      "cannot_connect": "Could not reach the signal-cli-rest-api server.",
+      "invalid_api": "The server answered with an error: is it signal-cli-rest-api?",
+      "account_not_registered": "This number is not registered on the server.",
+      "unknown": "Unexpected error."
     },
     "abort": {
-      "already_configured": "Signal Gateway is already configured"
+      "already_configured": "This Signal account is already configured.",
+      "reconfigure_successful": "The connection was updated.",
+      "wrong_account": "This is another Signal account: add a new entry for it instead."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options",
+        "data": {
+          "websocket_enabled": "Receive messages",
+          "recipients": "Default recipients"
+        },
+        "data_description": {
+          "websocket_enabled": "Listen to incoming messages, reactions and replies (WebSocket, needs the json-rpc mode) and fire them as events.",
+          "recipients": "Phone numbers or group IDs (group.…), one per line or comma separated. Used by the notify entity and when signal_gateway.send_message has no target."
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "reception": {
+        "name": "Message reception"
+      }
+    }
+  },
+  "issues": {
+    "websocket_needs_json_rpc": {
+      "title": "Signal messages cannot be received",
+      "description": "The signal-cli-rest-api server of {title} runs in `{mode}` mode: incoming messages can only be received in `json-rpc` mode. Restart the server with `MODE=json-rpc`, then reload the integration, or turn off message reception in its options."
+    }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Could not reach the signal-cli-rest-api server at {url}."
+    },
+    "api_error": {
+      "message": "The signal-cli-rest-api server answered with an error: {error}"
+    },
+    "account_not_registered": {
+      "message": "The number {phone_number} is not registered on the signal-cli-rest-api server."
+    },
+    "entry_not_found": {
+      "message": "No Signal Gateway entry has the id {entry_id}."
+    },
+    "entry_not_loaded": {
+      "message": "The Signal Gateway entry {title} is not loaded."
+    },
+    "choose_entry": {
+      "message": "{count} Signal Gateway entries are loaded: choose one with config_entry_id."
+    },
+    "no_target": {
+      "message": "No target given and {title} has no default recipients."
+    },
+    "send_failed": {
+      "message": "The Signal message could not be sent to {targets}: {error}"
+    },
+    "reaction_failed": {
+      "message": "The Signal reaction could not be sent in {target}: {error}"
+    },
+    "delete_failed": {
+      "message": "The Signal message could not be deleted in {target}: {error}"
+    },
+    "attachment_not_allowed": {
+      "message": "The file {path} is not in a directory allowed by allowlist_external_dirs."
+    },
+    "attachment_not_found": {
+      "message": "The file {path} does not exist."
+    },
+    "attachment_too_large": {
+      "message": "The attachment {path} is too large ({size} bytes, at most {max})."
+    },
+    "attachment_download_failed": {
+      "message": "The attachment {url} could not be downloaded: {error}"
+    }
+  },
+  "selector": {
+    "text_mode": {
+      "options": {
+        "normal": "Normal",
+        "styled": "Styled"
+      }
     }
   },
   "services": {
     "send_message": {
       "name": "Send message",
-      "description": "Send a Signal message to one recipient and return its Signal timestamp (use it to react to or identify the message later).",
+      "description": "Send a Signal message and return the Signal timestamp of each sent message (use it to react to, quote or delete the message later).",
       "fields": {
         "config_entry_id": {
           "name": "Signal Gateway",
-          "description": "Integration entry to use. Optional when only one is configured."
+          "description": "Integration entry to use. Optional when only one is loaded."
         },
         "target": {
           "name": "Target",
-          "description": "Phone number (with country code) or group ID (group.…)."
+          "description": "Phone numbers (with country code) or group IDs (group.…). Defaults to the default recipients of the entry."
         },
         "message": {
           "name": "Message",
           "description": "Message content."
         },
+        "title": {
+          "name": "Title",
+          "description": "Line added before the message."
+        },
+        "attachments": {
+          "name": "Attachments",
+          "description": "Local files to attach; they must be in a directory of allowlist_external_dirs."
+        },
+        "urls": {
+          "name": "URLs",
+          "description": "Files to download and attach."
+        },
+        "verify_ssl": {
+          "name": "Verify SSL",
+          "description": "Check the certificates of the URLs."
+        },
         "text_mode": {
           "name": "Text mode",
-          "description": "'normal' or 'styled' (**bold**, *italic*, ~strikethrough~, `monospace`, ||spoiler||)."
+          "description": "'styled' formats **bold**, *italic*, ~strikethrough~, `monospace` and ||spoiler||."
         }
       }
     },
@@ -68,7 +164,7 @@
       "fields": {
         "config_entry_id": {
           "name": "Signal Gateway",
-          "description": "Integration entry to use. Optional when only one is configured."
+          "description": "Integration entry to use. Optional when only one is loaded."
         },
         "target": {
           "name": "Target",
@@ -98,7 +194,7 @@
       "fields": {
         "config_entry_id": {
           "name": "Signal Gateway",
-          "description": "Integration entry to use. Optional when only one is configured."
+          "description": "Integration entry to use. Optional when only one is loaded."
         },
         "target": {
           "name": "Target",

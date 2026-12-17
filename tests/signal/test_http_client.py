@@ -1,215 +1,129 @@
-import pytest
+"""Tests of the HTTP client."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import AsyncIterator
+
 import aiohttp
-from unittest.mock import Mock, AsyncMock
-from custom_components.signal_gateway.signal.http_client import SignalHTTPClient
+import pytest
+from pytest_homeassistant_custom_component.test_util.aiohttp import (
+    AiohttpClientMocker,
+)
+
+from custom_components.signal_gateway.signal import (
+    SignalApiError,
+    SignalConnectionError,
+    SignalHTTPClient,
+)
+
+URL = "http://signal:8080"
+NUMBER = "+33612345678"
 
 
-@pytest.mark.asyncio
-async def test_http_client_send_message_success():
-    # Préparer le mock de session.post pour qu'il soit une coroutine qui retourne un context manager async
-    response = AsyncMock()
-    response.status = 200
-    response.json = AsyncMock(return_value={"result": "ok"})
-
-    mock_cm = AsyncMock()
-    mock_cm.__aenter__.return_value = response
-
-    session = AsyncMock()
-    session.post = Mock(return_value=mock_cm)
-
-    client = SignalHTTPClient(
-        api_url="http://localhost:8080", phone_number="+33612345678", session=session
-    )
-    result = await client.send_message("+33698765432", "Hello", base64_attachments=None)
-    assert result == {"result": "ok"}
+@pytest.fixture
+def mocker() -> AiohttpClientMocker:
+    return AiohttpClientMocker()
 
 
-@pytest.mark.asyncio
-async def test_http_client_send_message_with_styled_mode():
-    """Test sending a message with styled text mode."""
-    response = AsyncMock()
-    response.status = 200
-    response.json = AsyncMock(return_value={"result": "ok"})
-
-    mock_cm = AsyncMock()
-    mock_cm.__aenter__.return_value = response
-
-    session = AsyncMock()
-    session.post = Mock(return_value=mock_cm)
-
-    client = SignalHTTPClient(
-        api_url="http://localhost:8080", phone_number="+33612345678", session=session
-    )
-    result = await client.send_message(
-        "+33698765432", "**Bold** and *italic*", text_mode="styled"
-    )
-
-    # Verify the payload includes text_mode
-    call_args = session.post.call_args
-    payload = call_args.kwargs["json"]
-    assert payload["text_mode"] == "styled"
-    assert payload["message"] == "**Bold** and *italic*"
-    assert result == {"result": "ok"}
+@pytest.fixture
+async def client(mocker: AiohttpClientMocker) -> AsyncIterator[SignalHTTPClient]:
+    session = mocker.create_session(asyncio.get_running_loop())
+    yield SignalHTTPClient(f"{URL}/", NUMBER, session)
+    await session.close()
 
 
-@pytest.mark.asyncio
-async def test_http_client_send_message_with_normal_mode():
-    """Test sending a message with normal text mode."""
-    response = AsyncMock()
-    response.status = 200
-    response.json = AsyncMock(return_value={"result": "ok"})
-
-    mock_cm = AsyncMock()
-    mock_cm.__aenter__.return_value = response
-
-    session = AsyncMock()
-    session.post = Mock(return_value=mock_cm)
-
-    client = SignalHTTPClient(
-        api_url="http://localhost:8080", phone_number="+33612345678", session=session
-    )
-    result = await client.send_message("+33698765432", "Plain text", text_mode="normal")
-
-    # Verify the payload includes text_mode
-    call_args = session.post.call_args
-    payload = call_args.kwargs["json"]
-    assert payload["text_mode"] == "normal"
-    assert result == {"result": "ok"}
+async def test_about_and_accounts(
+    mocker: AiohttpClientMocker, client: SignalHTTPClient
+) -> None:
+    mocker.get(f"{URL}/v1/about", json={"mode": "json-rpc", "version": "0.102"})
+    mocker.get(f"{URL}/v1/accounts", json=[{"number": NUMBER, "aci": "x"}, {}])
+    assert await client.get_about() == {"mode": "json-rpc", "version": "0.102"}
+    assert await client.get_accounts() == [NUMBER]
 
 
-@pytest.mark.asyncio
-async def test_http_client_send_message_default_normal():
-    """Test that text_mode defaults to 'normal'."""
-    response = AsyncMock()
-    response.status = 200
-    response.json = AsyncMock(return_value={"result": "ok"})
-
-    mock_cm = AsyncMock()
-    mock_cm.__aenter__.return_value = response
-
-    session = AsyncMock()
-    session.post = Mock(return_value=mock_cm)
-
-    client = SignalHTTPClient(
-        api_url="http://localhost:8080", phone_number="+33612345678", session=session
-    )
-    # Call without specifying text_mode
-    result = await client.send_message("+33698765432", "Test message")
-
-    # Verify the default is "normal"
-    call_args = session.post.call_args
-    payload = call_args.kwargs["json"]
-    assert payload["text_mode"] == "normal"
-    assert result == {"result": "ok"}
+async def test_old_accounts_format(
+    mocker: AiohttpClientMocker, client: SignalHTTPClient
+) -> None:
+    """Older API versions list the numbers themselves."""
+    mocker.get(f"{URL}/v1/accounts", json=[NUMBER])
+    mocker.get(f"{URL}/v1/about", json=["unexpected"])
+    assert await client.get_accounts() == [NUMBER]
+    assert await client.get_about() == {}
 
 
-def _session_with_status(status: int, text: str = ""):
-    response = AsyncMock()
-    response.status = status
-    response.text = AsyncMock(return_value=text)
-    mock_cm = AsyncMock()
-    mock_cm.__aenter__.return_value = response
-    session = AsyncMock()
-    session.post = Mock(return_value=mock_cm)
-    session.delete = Mock(return_value=mock_cm)
-    return session
+async def test_send_message(
+    mocker: AiohttpClientMocker, client: SignalHTTPClient
+) -> None:
+    mocker.post(f"{URL}/v2/send", json={"timestamp": "1795037877123"})
+    result = await client.send_message("+33698765432", "Hello", ["YWJj"], "styled")
+    assert result == {"timestamp": "1795037877123"}
+    method, url, payload, _ = mocker.mock_calls[-1]
+    assert (method, str(url)) == ("POST", f"{URL}/v2/send")
+    assert payload == {
+        "recipients": ["+33698765432"],
+        "message": "Hello",
+        "number": NUMBER,
+        "text_mode": "styled",
+        "base64_attachments": ["YWJj"],
+    }
 
 
-@pytest.mark.asyncio
-async def test_http_client_send_reaction_posts_payload():
-    """A reaction is POSTed to /v1/reactions/<number>."""
-    session = _session_with_status(204)
-    client = SignalHTTPClient(
-        api_url="http://localhost:8080/", phone_number="+33612345678", session=session
-    )
+async def test_send_message_without_attachments(
+    mocker: AiohttpClientMocker, client: SignalHTTPClient
+) -> None:
+    mocker.post(f"{URL}/v2/send", text="")
+    assert await client.send_message("+33698765432", "Hello") is None
+    assert "base64_attachments" not in mocker.mock_calls[-1][2]
 
-    await client.send_reaction("group.abc=", "✅", "+33612345678", 1795037877123)
 
-    session.delete.assert_not_called()
-    args, kwargs = session.post.call_args
-    assert args[0] == "http://localhost:8080/v1/reactions/+33612345678"
-    assert kwargs["json"] == {
-        "recipient": "group.abc=",
-        "reaction": "✅",
-        "target_author": "+33612345678",
+async def test_answer_that_is_not_json(
+    mocker: AiohttpClientMocker, client: SignalHTTPClient
+) -> None:
+    mocker.post(f"{URL}/v2/send", text="sent")
+    assert await client.send_message("+33698765432", "Hello") == {"response": "sent"}
+
+
+async def test_reaction_add_and_remove(
+    mocker: AiohttpClientMocker, client: SignalHTTPClient
+) -> None:
+    mocker.post(f"{URL}/v1/reactions/{NUMBER}", status=204)
+    mocker.delete(f"{URL}/v1/reactions/{NUMBER}", status=204)
+    await client.send_reaction("group.abc", "👍", NUMBER, 1795037877123)
+    await client.send_reaction("group.abc", "👍", NUMBER, 1795037877123, remove=True)
+    (add_method, _, add_payload, _), (remove_method, _, _, _) = mocker.mock_calls
+    assert (add_method, remove_method) == ("POST", "DELETE")
+    assert add_payload == {
+        "recipient": "group.abc",
+        "reaction": "👍",
+        "target_author": NUMBER,
         "timestamp": 1795037877123,
     }
 
 
-@pytest.mark.asyncio
-async def test_http_client_send_reaction_remove_uses_delete():
-    """remove=True sends the same payload with DELETE."""
-    session = _session_with_status(204)
-    client = SignalHTTPClient(
-        api_url="http://localhost:8080", phone_number="+33612345678", session=session
-    )
-
-    await client.send_reaction("+33698765432", "👍", "+33698765432", 42, remove=True)
-
-    session.post.assert_not_called()
-    assert session.delete.call_args.kwargs["json"]["timestamp"] == 42
+async def test_remote_delete(
+    mocker: AiohttpClientMocker, client: SignalHTTPClient
+) -> None:
+    mocker.delete(f"{URL}/v1/remote-delete/{NUMBER}", status=201)
+    await client.remote_delete("+33698765432", 1795037877123)
+    assert mocker.mock_calls[-1][2] == {
+        "recipient": "+33698765432",
+        "timestamp": 1795037877123,
+    }
 
 
-@pytest.mark.asyncio
-async def test_http_client_send_reaction_api_error():
-    """An error status raises RuntimeError with the API text."""
-    session = _session_with_status(400, "unknown target")
-    client = SignalHTTPClient(
-        api_url="http://localhost:8080", phone_number="+33612345678", session=session
-    )
-
-    with pytest.raises(RuntimeError, match="Signal API error: 400 - unknown target"):
-        await client.send_reaction("+33698765432", "👍", "+33698765432", 42)
+async def test_api_error(mocker: AiohttpClientMocker, client: SignalHTTPClient) -> None:
+    mocker.post(f"{URL}/v2/send", status=400, text='{"error":"Invalid group"}')
+    with pytest.raises(SignalApiError) as err:
+        await client.send_message("group.abc", "Hello")
+    assert err.value.status == 400
+    assert "Invalid group" in str(err.value)
 
 
-@pytest.mark.asyncio
-async def test_http_client_send_reaction_connection_error():
-    """Connection errors are propagated."""
-    session = AsyncMock()
-    session.post = Mock(side_effect=aiohttp.ClientError("down"))
-    client = SignalHTTPClient(
-        api_url="http://localhost:8080", phone_number="+33612345678", session=session
-    )
-
-    with pytest.raises(aiohttp.ClientError):
-        await client.send_reaction("+33698765432", "👍", "+33698765432", 42)
-
-
-@pytest.mark.asyncio
-async def test_http_client_remote_delete_sends_payload():
-    """A deletion is a DELETE on /v1/remote-delete/<number>."""
-    session = _session_with_status(201)
-    client = SignalHTTPClient(
-        api_url="http://localhost:8080/", phone_number="+33612345678", session=session
-    )
-
-    await client.remote_delete("group.abc=", 1795037877123)
-
-    args, kwargs = session.delete.call_args
-    assert args[0] == "http://localhost:8080/v1/remote-delete/+33612345678"
-    assert kwargs["json"] == {"recipient": "group.abc=", "timestamp": 1795037877123}
-
-
-@pytest.mark.asyncio
-async def test_http_client_remote_delete_api_error():
-    """An error status raises RuntimeError with the API text."""
-    session = _session_with_status(400, "message not found")
-    client = SignalHTTPClient(
-        api_url="http://localhost:8080", phone_number="+33612345678", session=session
-    )
-
-    with pytest.raises(RuntimeError, match="Signal API error: 400 - message not found"):
-        await client.remote_delete("+33698765432", 42)
-
-
-@pytest.mark.asyncio
-async def test_http_client_remote_delete_connection_error():
-    """Connection errors are propagated."""
-    session = AsyncMock()
-    session.delete = Mock(side_effect=aiohttp.ClientError("down"))
-    client = SignalHTTPClient(
-        api_url="http://localhost:8080", phone_number="+33612345678", session=session
-    )
-
-    with pytest.raises(aiohttp.ClientError):
-        await client.remote_delete("+33698765432", 42)
+@pytest.mark.parametrize("exc", [aiohttp.ClientError("down"), TimeoutError()])
+async def test_connection_error(
+    mocker: AiohttpClientMocker, client: SignalHTTPClient, exc: Exception
+) -> None:
+    mocker.get(f"{URL}/v1/about", exc=exc)
+    with pytest.raises(SignalConnectionError):
+        await client.get_about()

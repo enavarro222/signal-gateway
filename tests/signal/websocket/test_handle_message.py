@@ -1,6 +1,8 @@
-import pytest
 import json
 from unittest.mock import AsyncMock
+
+import pytest
+
 from custom_components.signal_gateway.signal.websocket_listener import (
     SignalWebSocketListener,
 )
@@ -40,7 +42,7 @@ async def test_handle_message_invalid_json(monkeypatch, caplog, mock_session):
         phone_number="+33612345678",
         session=mock_session,
     )
-    caplog.set_level("ERROR")
+    caplog.set_level("WARNING")
     await listener._handle_message("not a json")
     assert "Failed to parse WebSocket message" in caplog.text
 
@@ -57,7 +59,7 @@ async def test_handle_message_handler_exception(monkeypatch, caplog, mock_sessio
     )
 
     async def bad_handler(msg):
-        raise Exception("fail")
+        raise RuntimeError("fail")
 
     listener.set_message_handler(bad_handler)
     caplog.set_level("ERROR")
@@ -68,4 +70,4 @@ async def test_handle_message_handler_exception(monkeypatch, caplog, mock_sessio
         }
     }
     await listener._handle_message(json.dumps(valid_msg))
-    assert "Error handling WebSocket message" in caplog.text
+    assert "Error handling a Signal message" in caplog.text

@@ -1,400 +1,317 @@
 # Signal Gateway
 
-[![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/enavarro222/signal-gateway/ci.yml?branch=main&style=flat-square&label=tests)](https://github.com/enavarro222/signal-gateway/actions)
-[![codecov](https://img.shields.io/codecov/c/github/enavarro222/signal-gateway?style=flat-square)](https://codecov.io/gh/enavarro222/signal-gateway)
+[![Tests](https://img.shields.io/github/actions/workflow/status/enavarro222/signal-gateway/ci.yml?branch=main&style=flat-square&label=tests)](https://github.com/enavarro222/signal-gateway/actions)
 [![License](https://img.shields.io/github/license/enavarro222/signal-gateway?style=flat-square)](LICENSE)
-[![HACS](https://img.shields.io/badge/HACS-Default-41BDF5.svg?style=flat-square)](https://github.com/hacs/integration)
-[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.12+-41BDF5.svg?style=flat-square)](https://www.home-assistant.io/)
-[![Python](https://img.shields.io/badge/Python-3.13+-3776AB.svg?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![HACS](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=flat-square)](https://hacs.xyz/docs/faq/custom_repositories/)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.10+-41BDF5.svg?style=flat-square)](https://www.home-assistant.io/)
+[![Quality scale](https://img.shields.io/badge/quality%20scale-platinum-e5e4e2.svg?style=flat-square)](custom_components/signal_gateway/quality_scale.yaml)
 
-Signal Gateway is a custom integration that provides an alternative for integrating Signal with Home Assistant.
-The main difference with the official [Signal Messenger](https://www.home-assistant.io/integrations/signal_messenger/) integration
-is the ability to receive messages from Signal Messenger REST API in real time using WebSockets.
+Signal Gateway connects Home Assistant to a
+[signal-cli-rest-api](https://github.com/bbernhard/signal-cli-rest-api) server,
+to **send** Signal messages and to **receive** them in real time.
 
-## Features
+Compared with the core [Signal Messenger](https://www.home-assistant.io/integrations/signal_messenger/)
+integration, it is set up from the UI, receives messages over a WebSocket
+(push, no polling), and lets automations work with individual messages: get the
+timestamp of a sent message, react to it, delete it, and be told when someone
+reacts to it or quotes it.
 
-- ✨ **Notification Service** - Send Signal messages from Home Assistant (asynchronous REST API)
-- 🏷️ **Message timestamps & reactions** - `signal_gateway.send_message` returns the sent message timestamp, `signal_gateway.send_reaction` reacts to a message, `signal_gateway.delete_message` deletes it for everyone
-- 📱 **Message Reception** - WebSocket listener to capture incoming messages, with a keepalive ping and automatic reconnection (it never gives up while the API is down)
-- 🔄 **Home Assistant Events** - Automatic relay to `signal_received` events, plus `signal_gateway_reaction` and `signal_gateway_reply` for emoji reactions and quoted replies
-- ⚡ **Asynchronous** - Uses `aiohttp` for optimal performance
-- 🚀 **No External Dependencies** - No additional Python packages required
+## What it is for
+
+- Notifications to a person or a group: alarms, reminders, appliance cycles,
+  daily summaries, with pictures (camera snapshots) attached.
+- Two-way conversations: an automation sends a reminder, the person answers with
+  a 👍 reaction or a quoted reply, the automation marks it done with a ✅.
+- Commands: react to keywords in incoming messages.
+- Tidy conversations: delete a message for everyone once it is out of date.
+
+## Requirements
+
+- Home Assistant 2026.10 or later.
+- A signal-cli-rest-api server with a registered Signal number
+  ([registration guide](https://github.com/bbernhard/signal-cli-rest-api/blob/master/doc/HOMEASSISTANT.md#set-up-a-phone-number)).
+  The [add-on](https://github.com/haberda/hassio_addons) is the simplest way to
+  run it next to Home Assistant.
+- To receive messages, the server must run in `json-rpc` mode (`MODE=json-rpc`).
+  Sending works in every mode.
 
 ## Installation
 
-### Via HACS
+### HACS
 
-1. Add this repository to HACS as a custom repository
-2. Search for "Signal Gateway" in HACS
-3. Install the integration
-4. Restart Home Assistant
+1. In HACS, add `https://github.com/enavarro222/signal-gateway` as a custom
+   repository of type *Integration*.
+2. Install **Signal Gateway** and restart Home Assistant.
 
-### Manual Installation
+### Manual
 
-1. Copy the `custom_components/signal_gateway` directory into your Home Assistant `custom_components` folder
-2. Restart Home Assistant
+1. Copy `custom_components/signal_gateway` into the `custom_components` folder of
+   your configuration.
+2. Restart Home Assistant.
 
-## Quick Setup
+## Setup
 
-1. Go to **Settings > Devices and Services > Add Integration**
-2. Search for "Signal Gateway"
-3. Configure:
-   - **Name**: The name of your Signal Gateway integration (default: "Signal")
-   - **Signal CLI API URL**: URL of your signal-cli-rest-api server (e.g., `http://localhost:8080`)
-   - **Phone Number**: Your Signal sender number in international format with country code (e.g., `+33612345678`)
-   - **Default Recipients** (optional): Phone numbers to send to by default (one per line, e.g., `+33687654321`)
-   - **Enable WebSocket listener**: Enable to receive incoming messages in real-time
+**Settings → Devices & services → Add integration → Signal Gateway**, then enter:
 
-### Migrating from Official Signal Messenger Integration
+| Field | Description |
+|-------|-------------|
+| API URL | URL of the signal-cli-rest-api server, e.g. `http://192.168.1.10:8080` |
+| Phone number | The Signal number registered on that server, in international format (`+33612345678`) |
 
-If you're replacing the official [Signal Messenger](https://www.home-assistant.io/integrations/signal_messenger/) integration:
+The integration checks that the server answers and that the number is
+registered on it before creating the entry. One entry per number: add the
+integration again to use a second number.
 
-1. **Remove the official integration** from your `configuration.yaml`:
-   ```yaml
-   # Remove or comment out these lines in notify section:
-   notify:
-   # - name: signal
-   #    platform: signal_messenger
-   #    url: "http://127.0.0.1:8080"
-   #    number: "+33612345678"
-   #    recipients:
-   #      - "+33687654321"
-   ```
+To change the URL later (new server address), use **Reconfigure** on the entry.
+The number of an entry cannot change: add a new entry instead.
 
-2. **Restart Home Assistant** to unload the official integration
+### Options
 
-3. **Install Signal Gateway** following the Quick Setup above
+**Configure** on the entry:
 
-4. **Name your service "Signal"** during configuration - this ensures the notification service is named `notify.signal`, maintaining compatibility with existing automations
+| Option | Default | Description |
+|--------|---------|-------------|
+| Receive messages | on | Keep a WebSocket open to the server and fire the events below |
+| Default recipients | none | Numbers or `group.…` ids, one per line, used when an action has no `target`; they also enable the `notify` entity |
 
-5. **Your existing automations will work without changes** - all calls to `notify.signal` will automatically use Signal Gateway instead of the official integration
+Changing an option reloads the entry.
 
-**Note:** Signal Gateway uses the same signal-cli-rest-api backend, so no changes to your Signal server setup are needed.
+## Entities
 
-## Usage
+Each entry has one service device, which shows the server version and links to
+its URL, with these entities:
 
-### Send a Message (Notification Service)
+| Entity | When | Description |
+|--------|------|-------------|
+| Notify (e.g. `notify.signal_33612345678`) | default recipients are set | Sends to the default recipients with the standard `notify.send_message` action (`message`, `title`) |
+| Message reception (binary sensor, diagnostic) | message reception is on | On while the WebSocket to the server is open |
 
-The integration creates a notification service named based on your configured integration name (e.g., `notify.signal` for default name).
+## Actions
 
-**Basic message:**
-```yaml
-service: notify.signal
-data:
-  message: "Hello from Home Assistant!"
-  target: "+33612345678"
-```
+All actions take an optional `config_entry_id`, needed only when several
+entries are loaded. They raise an error when Signal refuses the request or
+cannot be reached: add `continue_on_error: true` to the step if the rest of the
+automation must run anyway.
 
-**With title:**
-```yaml
-service: notify.signal
-data:
-  title: "Alert"
-  message: "Temperature is above threshold!"
-  target: "+33612345678"
-```
+### `signal_gateway.send_message`
 
-**Multiple recipients:**
-```yaml
-service: notify.signal
-data:
-  message: "Notification for multiple people"
-  target:
-    - "+33612345678"
-    - "+33687654321"
-```
+| Field | Description |
+|-------|-------------|
+| `target` | One or more numbers (`+33612345678`) or group ids (`group.…`). Defaults to the default recipients |
+| `message` | Text to send (required) |
+| `title` | Optional first line, put before the message |
+| `attachments` | Local files to attach. Their folder must be allowed by [`allowlist_external_dirs`](https://www.home-assistant.io/integrations/homeassistant/#allowlist_external_dirs) (`/config/www` and the media folders are by default) |
+| `urls` | Files to download and attach |
+| `verify_ssl` | Check the certificate of `urls` (default `true`) |
+| `text_mode` | `normal` (default) or `styled`: `**bold**`, `*italic*`, `~strike~`, `` `mono` ``, `\|\|spoiler\|\|` |
 
-**Send to a group:**
-```yaml
-service: notify.signal
-data:
-  message: "Hello everyone in the group!"
-  target: "group.Wm1GclpXZHliM1Z3YVdSbWIzSmtiMk4xYldWdWRHRjBhVzl1TURBd01EQT0="
-```
+Each attachment can be up to 50 MB. The message is sent to every target, even if
+one of them fails; the action then raises an error naming the failed targets.
 
-> **Note:** To get your group ID, call the signal-cli-rest-api endpoint:
-> `GET http://your-api:8080/v1/groups/+yourphonenumber`
-> Use the `id` field (starts with `group.`), not the `internal_id`.
-
-**With local file attachments:**
-```yaml
-service: notify.signal
-data:
-  message: "Check this camera snapshot"
-  target: "+33612345678"
-  data:
-    attachments:
-      - "/config/www/camera_snapshot.jpg"
-      - "/config/www/photo.png"
-```
-
-**With URL attachments:**
-```yaml
-service: notify.signal
-data:
-  message: "Weather map"
-  target: "+33612345678"
-  data:
-    urls:
-      - "https://example.com/weather_map.png"
-    verify_ssl: true  # Optional, default is true
-```
-
-**Combining local files and URLs:**
-```yaml
-service: notify.signal
-data:
-  message: "Multiple attachments"
-  target: "+33612345678"
-  data:
-    attachments:
-      - "/config/www/local_file.jpg"
-    urls:
-      - "https://example.com/remote_image.png"
-```
-
-**Using default recipients** (if configured):
-```yaml
-service: notify.signal
-data:
-  message: "This goes to default recipients"
-```
-
-### Get the Message Timestamp and React to a Message (Actions)
-
-`notify.<name>` cannot return data, so the integration also provides three actions in its own domain:
-
-- `signal_gateway.send_message` sends a text message to **one** target and returns its Signal `timestamp` (ms). That timestamp identifies the message: keep it to react to the message later, or to recognize a reaction/quote that targets it.
-- `signal_gateway.send_reaction` adds (or, with `remove: true`, removes) an emoji reaction on a message identified by its timestamp. `target_author` defaults to the integration's own number, i.e. reacting to a message Home Assistant sent.
-- `signal_gateway.delete_message` deletes for everyone (like "Delete for everyone" in the Signal apps) a message the integration's account sent, identified by its `target` conversation and its `target_timestamp`.
-
-All three take an optional `config_entry_id`, needed only when several Signal Gateway entries are configured.
+The action returns the Signal timestamp of what it sent. The timestamp
+identifies the message: keep it to react to the message, delete it, or recognise
+a reaction or a reply to it.
 
 ```yaml
-# Send, and keep the timestamp
 - action: signal_gateway.send_message
   data:
     target: "group.Wm1GclpXZH..."
     message: "🧺 The washing machine is done"
   response_variable: sent
+# sent = {"target": "group.Wm1GclpXZH...", "timestamp": 1795037877123,
+#         "messages": [{"target": "group.Wm1GclpXZH...", "timestamp": 1795037877123}]}
+# "messages" has one item per target; "target" and "timestamp" repeat the first one.
 - action: input_text.set_value
   target:
     entity_id: input_text.washer_message_timestamp
   data:
     value: "{{ sent.timestamp }}"
+```
 
-# Later: mark that message as handled
+With a camera snapshot:
+
+```yaml
+- action: camera.snapshot
+  target:
+    entity_id: camera.front_door
+  data:
+    filename: /config/www/snapshots/front_door.jpg
+- action: signal_gateway.send_message
+  data:
+    target: "+33612345678"
+    message: "Someone rang the doorbell"
+    attachments: /config/www/snapshots/front_door.jpg
+```
+
+To find a group id, call `GET <API URL>/v1/groups/<number>` on the server and use
+the `id` field (it starts with `group.`), not `internal_id`.
+
+### `signal_gateway.send_reaction`
+
+Adds an emoji reaction to a message, or removes it with `remove: true`.
+
+| Field | Description |
+|-------|-------------|
+| `target` | The conversation: number or `group.…` id |
+| `emoji` | The emoji |
+| `target_timestamp` | Timestamp of the message |
+| `target_author` | Author of the message; defaults to the integration's own number |
+| `remove` | Remove the reaction instead of adding it |
+
+```yaml
 - action: signal_gateway.send_reaction
   data:
     target: "group.Wm1GclpXZH..."
     emoji: "✅"
     target_timestamp: "{{ states('input_text.washer_message_timestamp') }}"
-
-# Or remove the message once it is no longer relevant
-- action: signal_gateway.delete_message
-  data:
-    target: "group.Wm1GclpXZH..."
-    target_timestamp: "{{ states('input_text.washer_message_timestamp') }}"
 ```
 
-Response of `signal_gateway.send_message`: `{"target": "group.Wm1GclpXZH...", "timestamp": 1795037877123}` (`timestamp` is `null` if the API did not return one).
+### `signal_gateway.delete_message`
 
-### Text Formatting
+Deletes for everyone a message this number sent (like *Delete for everyone* in
+the Signal apps), identified by `target` and `target_timestamp`. Signal only
+accepts it for a limited time after sending.
 
-Signal Gateway supports **styled text formatting** (similar to Markdown) when explicitly enabled:
+## Events
 
-**Formatting syntax** (requires `text_mode: "styled"`):
-- `*text*` → *italic text*
-- `**text**` → **bold text**
-- `~text~` → ~~strikethrough text~~
-- `` `text` `` → `monospace text`
-- `||text||` → spoiler text (hidden until clicked)
+Fired only while message reception is on.
 
-**Example with formatted text:**
-```yaml
-service: notify.signal
-data:
-  message: |
-    **Alert!** Temperature is *above* threshold.
-    Current value: `25.5°C`
-    ~Old value: 20°C~
-  target: "+33612345678"
-  data:
-    text_mode: "styled"  # Enable formatting
-```
+### `signal_received`
 
-**Default behavior** (plain text mode):
-```yaml
-service: notify.signal
-data:
-  message: "**This will be sent as-is, not bold**"
-  target: "+33612345678"
-  # text_mode defaults to "normal" for compatibility with official integration
-```
-
-> **Note:** The default `text_mode` is `"normal"` (plain text) for compatibility with the official Signal Messenger integration. Set `text_mode: "styled"` to enable markdown-like formatting.
-
-### Receive Messages (Event Automation)
-
-When WebSocket listener is enabled, each incoming text message fires a
-`signal_received` event. Its data is the envelope as signal-cli-rest-api sends
-it: the text is in `envelope.dataMessage.message`, the sender in
-`envelope.sourceNumber` (or `envelope.sourceUuid`), the group, if any, in
+Each incoming text message. The data is the envelope as signal-cli-rest-api
+sends it: the text is `envelope.dataMessage.message`, the sender
+`envelope.sourceNumber` (or `envelope.sourceUuid`), the group, if any,
 `envelope.dataMessage.groupInfo.groupId`.
 
 ```yaml
-automation:
-  - alias: "Log received Signal messages"
-    triggers:
-      - trigger: event
-        event_type: signal_received
-    actions:
-      - action: logger.log
-        data:
-          message: "Message received: {{ trigger.event.data }}"
+triggers:
+  - trigger: event
+    event_type: signal_received
+conditions:
+  - "{{ 'home' in (trigger.event.data.envelope.dataMessage.message or '') | lower }}"
+actions:
+  - action: signal_gateway.send_message
+    data:
+      target: "{{ trigger.event.data.envelope.sourceNumber }}"
+      message: "Welcome home!"
 ```
 
-**Example - Respond to specific message:**
-```yaml
-automation:
-  - alias: "Respond to home command"
-    triggers:
-      - trigger: event
-        event_type: signal_received
-    conditions:
-      - condition: template
-        value_template: >
-          {{ 'home' in trigger.event.data.envelope.dataMessage.message | lower }}
-    actions:
-      - action: notify.signal
-        data:
-          message: "Welcome home!"
-          target: "{{ trigger.event.data.envelope.sourceNumber }}"
-```
+### `signal_gateway_reaction` and `signal_gateway_reply`
 
-### Reactions and Quoted Replies
-
-Emoji reactions fire a `signal_gateway_reaction` event, quoted replies a
-`signal_gateway_reply` event (a reply with text also fires `signal_received`;
-reactions and replies with only a photo or a sticker do not). Their data is flat:
+An emoji reaction fires `signal_gateway_reaction`; a quoted reply fires
+`signal_gateway_reply` (a reply with text also fires `signal_received`). Their
+data is flat:
 
 | Field | Description |
 |-------|-------------|
 | `source`, `source_number`, `source_uuid`, `source_name` | Who reacted or replied |
 | `group_id` | Group internal id, empty for a direct message |
-| `recipient` | Where to answer (`target` of `send_message` / `send_reaction`): `group.…` or the sender's number |
-| `timestamp` | Timestamp (ms) of the reaction or reply |
-| `target_author`, `target_timestamp` | Author and sent timestamp (ms) of the targeted message |
+| `recipient` | Where to answer (`target` of the actions): `group.…` or the sender's number |
+| `timestamp` | Timestamp of the reaction or reply |
+| `target_author`, `target_timestamp` | Author and timestamp of the targeted message |
 | `target_is_own` | `true` when the targeted message was sent by this integration's number |
 | `emoji`, `remove` | Reaction only: the emoji, and whether it was removed |
-| `message`, `target_text` | Reply only: the reply text (empty for a photo or sticker without text), and the quoted text |
+| `message`, `target_text` | Reply only: the reply text (empty for a photo or sticker alone), and the quoted text |
 | `attachments` | Reply only: number of attachments sent with the reply |
 
-The integration recognises its own messages by its phone number, whatever its
-formatting, and by the account's UUID once it has seen it.
-
-`target_timestamp` is the timestamp `signal_gateway.send_message` returns, so an
-automation can tell which of its messages was acknowledged:
+`target_timestamp` is the timestamp `send_message` returned, so an automation can
+tell which of its messages was acknowledged:
 
 ```yaml
-automation:
-  - alias: "Acknowledge a reminder with a reaction"
-    triggers:
-      - trigger: event
-        event_type: signal_gateway_reaction
-        event_data:
-          target_is_own: true
-          remove: false
-    conditions:
-      - condition: template
-        value_template: >
-          {{ trigger.event.data.target_timestamp == states('input_text.reminder_ts') | int(0) }}
-    actions:
-      - action: signal_gateway.send_reaction
-        data:
-          target: "{{ trigger.event.data.recipient }}"
-          emoji: "✅"
-          target_timestamp: "{{ trigger.event.data.target_timestamp }}"
+triggers:
+  - trigger: event
+    event_type: signal_gateway_reaction
+    event_data:
+      target_is_own: true
+      remove: false
+conditions:
+  - "{{ trigger.event.data.target_timestamp == states('input_text.reminder_ts') | int(0) }}"
+actions:
+  - action: signal_gateway.send_reaction
+    data:
+      target: "{{ trigger.event.data.recipient }}"
+      emoji: "✅"
+      target_timestamp: "{{ trigger.event.data.target_timestamp }}"
 ```
 
-## Configuration
+## Data updates
 
-### Attachment Support
+Sending is a direct call to the server. Receiving is push: the integration keeps
+one WebSocket open, pings it every 20 seconds to detect a dead connection, and
+reconnects forever, waiting 5 s then doubling up to 60 s between attempts. An
+outage is logged once as a warning, and its end as an info message.
 
-The integration supports two types of attachments:
+## Known limitations
 
-**Local Files:**
-- Provide absolute file paths accessible from Home Assistant
-- Files are automatically validated (existence, readability)
-- Automatically encoded to base64 before sending
-- Supports `file://` URL scheme (automatically stripped)
+- Receiving needs the server in `json-rpc` mode. In another mode the integration
+  still sends, and shows a repair issue explaining how to fix it.
+- Only text messages fire `signal_received`; receipts, typing indicators and
+  sync messages are ignored. Attachments of incoming messages are not downloaded.
+- One entry per Signal number, and one WebSocket per entry.
+- `notify.send_message` has no `target`: use `signal_gateway.send_message` to
+  choose the recipients.
 
-**Remote URLs:**
-- Download files from HTTP/HTTPS URLs
-- Maximum download size: 50 MB per file
-- SSL certificate verification (can be disabled with `verify_ssl: false`)
-- Files are downloaded and encoded to base64 automatically
+## Troubleshooting
 
-**Important Notes:**
-- Both attachment types can be combined in a single message
-- All files (local and remote) are base64-encoded automatically
+| Symptom | What to check |
+|---------|---------------|
+| Setup says it cannot connect | The URL is reachable from Home Assistant: `curl <API URL>/v1/about` from its host |
+| *Account not registered* | `GET <API URL>/v1/accounts` lists the number exactly as entered |
+| The reception sensor stays off | The server mode (repair issue); a proxy in between must allow WebSocket upgrades |
+| An attachment is refused | Add its folder to `allowlist_external_dirs` |
+| An action asks to choose an entry | Several entries are loaded: pass `config_entry_id` |
 
+For more detail, turn on debug logging from the entry's menu, reproduce the
+problem, then turn it off to download the log. The entry's diagnostics (server
+version and mode, number of default recipients, WebSocket state, with numbers
+redacted) are also useful in an issue.
 
-### Multiple Instances
+## Migrating from 0.2
 
-You can configure multiple Signal Gateway instances with different names to use different Signal accounts:
+Version 0.3 replaces the `notify.<name>` service with the actions above. Replace
 
-1. Add another integration instance with a unique name (e.g., "Signal Work")
-2. This creates a separate service: `notify.signal_work`
+```yaml
+- action: notify.signal
+  data:
+    message: "Hello"
+    target: ["+33612345678"]
+```
 
-### Updating Configuration
+with
 
-To modify your configuration:
-1. Go to **Settings > Devices and Services**
-2. Find your Signal Gateway integration
-3. Click **Configure** to update settings
-4. The integration will automatically reload with new settings
+```yaml
+- action: signal_gateway.send_message
+  data:
+    message: "Hello"
+    target: "+33612345678"
+```
 
-## Requirements
+`title` is kept; `data.attachments`, `data.urls`, `data.verify_ssl` and
+`data.text_mode` become top-level fields. Existing entries are migrated on the
+first start: the options move to the options flow and the name is dropped. The
+actions raise an error when sending fails: add `continue_on_error: true` where an
+automation must go on anyway.
 
-- Home Assistant 2024.1.0 or higher
-- [signal-cli-rest-api](https://github.com/bbernhard/signal-cli-rest-api) server running and accessible
-  - You can use the [Home Assistant Add-on](https://github.com/haberda/hassio_addons) to easily run signal-cli-rest-api
-  - **Important:** You must first register/configure a phone number in signal-cli-rest-api before using this integration. See the [setup guide](https://github.com/bbernhard/signal-cli-rest-api/blob/master/doc/HOMEASSISTANT.md#set-up-a-phone-number) for instructions.
+## Removal
 
-## Links / Documentation
+1. **Settings → Devices & services → Signal Gateway → ⋮ → Delete**.
+2. Remove `custom_components/signal_gateway` (or uninstall it in HACS) and
+   restart Home Assistant.
 
-- [signal-cli-rest-api API Documentation](https://bbernhard.github.io/signal-cli-rest-api/#/)
-- [signal-cli-rest-api Home Assistant Add-on](https://github.com/haberda/hassio_addons)
-- [Phone Number Registration Guide](https://github.com/bbernhard/signal-cli-rest-api/blob/master/doc/HOMEASSISTANT.md#set-up-a-phone-number)
-- [aiohttp WebSocket Client Documentation](https://docs.aiohttp.org/en/stable/client_quickstart.html#websockets)
+Nothing is left behind; the Signal account stays registered on the server.
+
+## Development
+
+```bash
+make venv     # .venv with pytest-homeassistant-custom-component, ruff, mypy
+make check    # ruff, mypy --strict, tests (coverage ≥ 95 %), quality scale (Docker)
+make run      # Home Assistant with this integration, for manual testing
+```
+
+The quality scale check runs hassfest's `quality_scale` validation, which
+hassfest skips for custom integrations, inside the official hassfest image.
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## Support
-
-For issues and questions, visit the [Issues](https://github.com/enavarro222/signal-gateway/issues) page.
-
-## Contributions
-
-Contributions are welcome! Feel free to submit pull requests.
-
-### Development Setup
-
-To set up the development environment:
-
-1. Clone the repository
-2. Install dependencies: `pip install -r requirements-dev.txt`
-3. Install git hooks: `make install-hooks`
-4. Run tests: `make tests`
-
-The git hooks will automatically run code formatting (black), linting (pylint), and type checking (mypy) before each commit.
-**Available Make targets:**
-- `make check` - Run all code quality checks (format + lint)
-- `make format` - Check code formatting with black
-- `make lint` - Run pylint and mypy
-- `make tests` - Run test suite with coverage
-- `make install-hooks` - Install git pre-commit hooks
-- `make run` - Start Home Assistant for development
+MIT, see [LICENSE](LICENSE). Issues and pull requests are welcome on
+[GitHub](https://github.com/enavarro222/signal-gateway/issues).

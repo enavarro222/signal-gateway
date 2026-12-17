@@ -1,6 +1,5 @@
-from unittest.mock import Mock, AsyncMock
-import pytest
 import aiohttp
+import pytest
 
 
 class MockWSMessage:
@@ -58,8 +57,8 @@ class MockWebSocketConnection:
     async def __aenter__(self):
         try:
             return await anext(self.generator)
-        except StopAsyncIteration:
-            raise Exception("No more websocket connections available")
+        except StopAsyncIteration as err:
+            raise RuntimeError("No more websocket connections available") from err
 
     async def __aexit__(self, exc_type, exc, tb):
         pass
@@ -83,7 +82,7 @@ class MockSession:
 @pytest.fixture
 def mock_websocket_connects(monkeypatch):
     websocket_connects = MockWebSocketConnection()
-    yield websocket_connects
+    return websocket_connects
 
 
 @pytest.fixture

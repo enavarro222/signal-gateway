@@ -2,63 +2,159 @@
   "config": {
     "step": {
       "user": {
-        "title": "Configuration de Signal Gateway",
-        "description": "Configurer l'intégration Signal Gateway",
+        "title": "Compte Signal",
+        "description": "Connexion à un serveur [signal-cli-rest-api]({docs_url}) et à l'un de ses comptes enregistrés. La connexion et le compte sont vérifiés.",
         "data": {
-          "name": "Nom",
-          "signal_cli_rest_api_url": "URL de l'API REST Signal CLI",
-          "phone_number": "Numéro de téléphone (numéro d'envoi Signal)",
-          "websocket_enabled": "Activer l'écoute WebSocket pour les messages entrants",
-          "recipients": "Destinataires par défaut (un par ligne)"
+          "signal_cli_rest_api_url": "URL de signal-cli-rest-api",
+          "phone_number": "Numéro Signal"
         },
         "data_description": {
-          "recipients": "Numéros de téléphone à qui envoyer par défaut lorsqu'aucune cible n'est spécifiée. Entrez un numéro par ligne avec l'indicatif pays, par ex. +1234567890"
+          "signal_cli_rest_api_url": "Adresse de votre serveur signal-cli-rest-api, par exemple http://192.168.1.10:8080.",
+          "phone_number": "Numéro du compte Signal enregistré sur ce serveur, avec l'indicatif du pays, par exemple +33612345678."
         }
       },
-      "init": {
-        "title": "Options de Signal Gateway",
-        "description": "Configurer les options de Signal Gateway",
+      "reconfigure": {
+        "title": "Modifier la connexion",
+        "description": "Le compte ne peut pas changer : ajoutez une autre entrée pour un autre numéro.",
         "data": {
-          "name": "Nom",
-          "signal_cli_rest_api_url": "URL de l'API REST Signal CLI",
-          "phone_number": "Numéro de téléphone (numéro d'envoi Signal)",
-          "websocket_enabled": "Activer l'écoute WebSocket pour les messages entrants",
-          "recipients": "Destinataires par défaut (un par ligne)"
+          "signal_cli_rest_api_url": "URL de signal-cli-rest-api",
+          "phone_number": "Numéro Signal"
         },
         "data_description": {
-          "recipients": "Numéros de téléphone à qui envoyer par défaut lorsqu'aucune cible n'est spécifiée. Entrez un numéro par ligne avec l'indicatif pays, par ex. +1234567890"
+          "signal_cli_rest_api_url": "Adresse de votre serveur signal-cli-rest-api, par exemple http://192.168.1.10:8080.",
+          "phone_number": "Numéro du compte Signal enregistré sur ce serveur, avec l'indicatif du pays, par exemple +33612345678."
         }
       }
     },
     "error": {
-      "invalid_url": "URL de l'API invalide",
-      "duplicate_service_name": "Une passerelle Signal avec ce nom existe déjà. Veuillez choisir un nom différent.",
-      "unknown": "Une erreur inconnue s'est produite"
+      "invalid_url": "L'URL doit commencer par http:// ou https://.",
+      "cannot_connect": "Impossible de joindre le serveur signal-cli-rest-api.",
+      "invalid_api": "Le serveur a répondu par une erreur : est-ce bien signal-cli-rest-api ?",
+      "account_not_registered": "Ce numéro n'est pas enregistré sur le serveur.",
+      "unknown": "Erreur inattendue."
     },
     "abort": {
-      "already_configured": "Signal Gateway est déjà configuré"
+      "already_configured": "Ce compte Signal est déjà configuré.",
+      "reconfigure_successful": "La connexion a été modifiée.",
+      "wrong_account": "C'est un autre compte Signal : ajoutez plutôt une nouvelle entrée."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options",
+        "data": {
+          "websocket_enabled": "Recevoir les messages",
+          "recipients": "Destinataires par défaut"
+        },
+        "data_description": {
+          "websocket_enabled": "Écouter les messages, réactions et réponses reçus (WebSocket, mode json-rpc nécessaire) et les transmettre comme événements.",
+          "recipients": "Numéros ou identifiants de groupe (group.…), un par ligne ou séparés par des virgules. Utilisés par l'entité de notification et quand signal_gateway.send_message n'a pas de cible."
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "reception": {
+        "name": "Réception des messages"
+      }
+    }
+  },
+  "issues": {
+    "websocket_needs_json_rpc": {
+      "title": "Les messages Signal ne peuvent pas être reçus",
+      "description": "Le serveur signal-cli-rest-api de {title} tourne en mode `{mode}` : les messages ne peuvent être reçus qu'en mode `json-rpc`. Redémarrez le serveur avec `MODE=json-rpc` puis rechargez l'intégration, ou désactivez la réception des messages dans ses options."
+    }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Impossible de joindre le serveur signal-cli-rest-api à {url}."
+    },
+    "api_error": {
+      "message": "Le serveur signal-cli-rest-api a répondu par une erreur : {error}"
+    },
+    "account_not_registered": {
+      "message": "Le numéro {phone_number} n'est pas enregistré sur le serveur signal-cli-rest-api."
+    },
+    "entry_not_found": {
+      "message": "Aucune entrée Signal Gateway n'a l'identifiant {entry_id}."
+    },
+    "entry_not_loaded": {
+      "message": "L'entrée Signal Gateway {title} n'est pas chargée."
+    },
+    "choose_entry": {
+      "message": "{count} entrées Signal Gateway sont chargées : choisissez-en une avec config_entry_id."
+    },
+    "no_target": {
+      "message": "Aucune cible donnée et {title} n'a pas de destinataires par défaut."
+    },
+    "send_failed": {
+      "message": "Le message Signal n'a pas pu être envoyé à {targets} : {error}"
+    },
+    "reaction_failed": {
+      "message": "La réaction Signal n'a pas pu être envoyée dans {target} : {error}"
+    },
+    "delete_failed": {
+      "message": "Le message Signal n'a pas pu être supprimé dans {target} : {error}"
+    },
+    "attachment_not_allowed": {
+      "message": "Le fichier {path} n'est pas dans un dossier autorisé par allowlist_external_dirs."
+    },
+    "attachment_not_found": {
+      "message": "Le fichier {path} n'existe pas."
+    },
+    "attachment_too_large": {
+      "message": "La pièce jointe {path} est trop grosse ({size} octets, au plus {max})."
+    },
+    "attachment_download_failed": {
+      "message": "La pièce jointe {url} n'a pas pu être téléchargée : {error}"
+    }
+  },
+  "selector": {
+    "text_mode": {
+      "options": {
+        "normal": "Normal",
+        "styled": "Mis en forme"
+      }
     }
   },
   "services": {
     "send_message": {
       "name": "Envoyer un message",
-      "description": "Envoie un message Signal à un destinataire et renvoie son horodatage Signal (pour réagir au message ou le reconnaître ensuite).",
+      "description": "Envoie un message Signal et renvoie l'horodatage Signal de chaque message envoyé (pour y réagir, le citer ou le supprimer ensuite).",
       "fields": {
         "config_entry_id": {
           "name": "Signal Gateway",
-          "description": "Entrée de l'intégration à utiliser. Facultatif s'il n'y en a qu'une."
+          "description": "Entrée de l'intégration à utiliser. Facultatif quand une seule est chargée."
         },
         "target": {
-          "name": "Destinataire",
-          "description": "Numéro de téléphone (avec indicatif) ou identifiant de groupe (group.…)."
+          "name": "Cible",
+          "description": "Numéros de téléphone (avec l'indicatif) ou identifiants de groupe (group.…). Par défaut, les destinataires par défaut de l'entrée."
         },
         "message": {
           "name": "Message",
           "description": "Contenu du message."
         },
+        "title": {
+          "name": "Titre",
+          "description": "Ligne ajoutée avant le message."
+        },
+        "attachments": {
+          "name": "Pièces jointes",
+          "description": "Fichiers locaux à joindre ; ils doivent être dans un dossier de allowlist_external_dirs."
+        },
+        "urls": {
+          "name": "URL",
+          "description": "Fichiers à télécharger et joindre."
+        },
+        "verify_ssl": {
+          "name": "Vérifier SSL",
+          "description": "Vérifier les certificats des URL."
+        },
         "text_mode": {
           "name": "Mode texte",
-          "description": "« normal » ou « styled » (**gras**, *italique*, ~barré~, `chasse fixe`, ||spoiler||)."
+          "description": "« Mis en forme » interprète **gras**, *italique*, ~barré~, `chasse fixe` et ||spoiler||."
         }
       }
     },
@@ -68,10 +164,10 @@
       "fields": {
         "config_entry_id": {
           "name": "Signal Gateway",
-          "description": "Entrée de l'intégration à utiliser. Facultatif s'il n'y en a qu'une."
+          "description": "Entrée de l'intégration à utiliser. Facultatif quand une seule est chargée."
         },
         "target": {
-          "name": "Destinataire",
+          "name": "Cible",
           "description": "Conversation du message : numéro de téléphone ou identifiant de groupe (group.…)."
         },
         "emoji": {
@@ -88,25 +184,25 @@
         },
         "remove": {
           "name": "Retirer",
-          "description": "Retire la réaction au lieu de l'ajouter."
+          "description": "Retirer la réaction au lieu de l'ajouter."
         }
       }
     },
     "delete_message": {
       "name": "Supprimer un message",
-      "description": "Supprime pour tout le monde un message Signal envoyé par le compte de l'intégration, désigné par son horodatage.",
+      "description": "Supprime pour tout le monde un message Signal envoyé par le compte de l'intégration, identifié par son horodatage.",
       "fields": {
         "config_entry_id": {
           "name": "Signal Gateway",
-          "description": "Entrée de l'intégration à utiliser. Facultatif s'il n'y en a qu'une."
+          "description": "Entrée de l'intégration à utiliser. Facultatif quand une seule est chargée."
         },
         "target": {
-          "name": "Destinataire",
+          "name": "Cible",
           "description": "Conversation du message : numéro de téléphone ou identifiant de groupe (group.…)."
         },
         "target_timestamp": {
           "name": "Horodatage du message",
-          "description": "Horodatage Signal (ms) du message à supprimer, par exemple celui renvoyé par signal_gateway.send_message."
+          "description": "Horodatage Signal (ms) du message à supprimer, par exemple renvoyé par signal_gateway.send_message."
         }
       }
     }
