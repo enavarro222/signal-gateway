@@ -1,7 +1,8 @@
+import asyncio
 import json
 from unittest.mock import AsyncMock
+
 import pytest
-import asyncio
 
 from custom_components.signal_gateway.signal.websocket_listener import (
     SignalWebSocketListener,

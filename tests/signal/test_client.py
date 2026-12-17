@@ -1,5 +1,7 @@
-import pytest
 from unittest.mock import AsyncMock
+
+import pytest
+
 from custom_components.signal_gateway.signal.client import SignalClient
 
 
@@ -20,7 +22,10 @@ def test_signal_client_set_message_handler():
     client = SignalClient(
         api_url="http://localhost:8080", phone_number="+33612345678", session=session
     )
-    handler = lambda msg: None
+
+    def handler(msg):
+        return None
+
     client.set_message_handler(handler)
     assert client._ws_listener._message_handler == handler
 

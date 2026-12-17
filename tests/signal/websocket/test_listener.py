@@ -1,6 +1,7 @@
 import asyncio
 import json
 from unittest.mock import AsyncMock
+
 import pytest
 
 from custom_components.signal_gateway.signal.websocket_listener import (
@@ -58,8 +59,9 @@ async def test__listen_connection_error(mock_websocket_connects, mock_session):
     """
 
     async def websockets_clients_generator(*args, **kwargs):
-        print("Raising connection error")
-        raise Exception("connection failed")
+        while True:
+            raise OSError("connection failed")
+            yield  # pragma: no cover - makes this an async generator
 
     mock_websocket_connects.set_clients_generator(websockets_clients_generator)
 

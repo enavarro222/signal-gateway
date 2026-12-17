@@ -1,0 +1,108 @@
+# Home Assistant Integration Quality Scale, rule by rule.
+# https://contributors.home-assistant.io/core/quality-scale/rules/
+rules:
+  # Bronze
+  action-setup:
+    status: done
+    comment: The actions are registered in async_setup and pick their entry by config_entry_id.
+  appropriate-polling:
+    status: exempt
+    comment: Nothing is polled; incoming messages are pushed over a WebSocket.
+  brands:
+    status: done
+    comment: The icon ships in the integration's brand folder.
+  common-modules:
+    status: done
+    comment: The base entity is in entity.py; there is no coordinator (push).
+  config-flow: done
+  config-flow-test-coverage: done
+  dependency-transparency:
+    status: done
+    comment: No requirement; the API client is part of the integration (signal/).
+  docs-actions: done
+  docs-conditions:
+    status: exempt
+    comment: The integration provides no conditions.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: The integration provides no triggers (incoming messages are events).
+  entity-event-setup:
+    status: done
+    comment: The reception sensor follows the listener from async_added_to_hass and stops on removal.
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup: done
+  unique-config-entry:
+    status: done
+    comment: The phone number of the account is the unique id.
+
+  # Silver
+  action-exceptions: done
+  config-entry-unloading: done
+  docs-configuration-parameters: done
+  docs-installation-parameters: done
+  entity-unavailable:
+    status: exempt
+    comment: >-
+      Push integration without polling: the reception sensor is itself the
+      connection state, and a send to an unreachable API raises an error.
+  integration-owner: done
+  log-when-unavailable: done
+  parallel-updates: done
+  reauthentication-flow:
+    status: exempt
+    comment: signal-cli-rest-api has no credentials.
+  test-coverage: done
+
+  # Gold
+  devices:
+    status: done
+    comment: Each Signal account is a service device.
+  diagnostics: done
+  discovery:
+    status: exempt
+    comment: signal-cli-rest-api does not announce itself on the network.
+  discovery-update-info:
+    status: exempt
+    comment: signal-cli-rest-api does not announce itself on the network.
+  docs-data-update: done
+  docs-examples: done
+  docs-known-limitations: done
+  docs-supported-devices:
+    status: exempt
+    comment: A service, not a device.
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  docs-use-cases: done
+  dynamic-devices:
+    status: exempt
+    comment: One device per entry, created with it.
+  entity-category: done
+  entity-device-class: done
+  entity-disabled-by-default:
+    status: exempt
+    comment: The two entities are the main ones; none is rarely used.
+  entity-translations: done
+  exception-translations: done
+  icon-translations: done
+  reconfiguration-flow: done
+  repair-issues:
+    status: done
+    comment: A repair issue tells when message reception needs the json-rpc mode.
+  stale-devices:
+    status: exempt
+    comment: The single device of an entry is removed with the entry.
+
+  # Platinum
+  async-dependency:
+    status: done
+    comment: The client uses aiohttp.
+  inject-websession:
+    status: done
+    comment: The client takes Home Assistant's aiohttp session.
+  strict-typing: done

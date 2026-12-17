@@ -1,0 +1,28 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "reception": {
+        "default": "mdi:message-processing",
+        "state": {
+          "off": "mdi:message-alert"
+        }
+      }
+    },
+    "notify": {
+      "default_recipients": {
+        "default": "mdi:message-text"
+      }
+    }
+  },
+  "services": {
+    "send_message": {
+      "service": "mdi:message-arrow-right"
+    },
+    "send_reaction": {
+      "service": "mdi:emoticon-happy"
+    },
+    "delete_message": {
+      "service": "mdi:message-minus"
+    }
+  }
+}

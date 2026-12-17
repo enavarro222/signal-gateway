@@ -19,11 +19,11 @@ from __future__ import annotations
 
 import base64
 import re
-from typing import Any, Optional, Union
+from typing import Any
 
 # The account's own identities: its phone number, plus its UUID once learnt.
 # A plain string (the number) is accepted where a set is expected.
-OwnIds = Union[str, set[str]]
+type OwnIds = str | set[str]
 
 
 def get_data_message(data: dict[str, Any]) -> dict[str, Any]:
@@ -64,11 +64,11 @@ _UUID_RE = re.compile(
 )
 
 
-def _is_uuid(value: Optional[str]) -> bool:
+def _is_uuid(value: str | None) -> bool:
     return bool(value) and bool(_UUID_RE.match(value or ""))
 
 
-def _digits(number: Optional[str]) -> str:
+def _digits(number: str | None) -> str:
     """Phone number reduced to its digits ("+33 6 12…" and "336 12…" match)."""
     return re.sub(r"\D", "", number or "")
 
@@ -124,7 +124,7 @@ def _base_payload(data: dict[str, Any], own: OwnIds) -> dict[str, Any]:
     }
 
 
-def parse_reaction(data: dict[str, Any], own: OwnIds) -> Optional[dict[str, Any]]:
+def parse_reaction(data: dict[str, Any], own: OwnIds) -> dict[str, Any] | None:
     """Payload of a `signal_gateway_reaction` event, or None if not a reaction."""
     reaction = get_data_message(data).get("reaction")
     if not reaction:
@@ -146,7 +146,7 @@ def parse_reaction(data: dict[str, Any], own: OwnIds) -> Optional[dict[str, Any]
     }
 
 
-def parse_reply(data: dict[str, Any], own: OwnIds) -> Optional[dict[str, Any]]:
+def parse_reply(data: dict[str, Any], own: OwnIds) -> dict[str, Any] | None:
     """Payload of a `signal_gateway_reply` event, or None if not a quoted reply."""
     data_message = get_data_message(data)
     quote = data_message.get("quote")

@@ -76,7 +76,8 @@ def test_kinds():
     assert is_text_message(reply())
     assert not is_reaction(reply())
     receipt = {"envelope": {"source": FRIEND, "receiptMessage": {"isRead": True}}}
-    assert not is_reaction(receipt) and not is_text_message(receipt)
+    assert not is_reaction(receipt)
+    assert not is_text_message(receipt)
 
 
 def test_parse_reaction_in_group_on_own_message():
@@ -186,7 +187,8 @@ def test_own_uuid_learnt_then_recognised():
 def test_reply_with_only_a_photo():
     data = reply(text=None)
     data["envelope"]["dataMessage"]["attachments"] = [{"contentType": "image/jpeg"}]
-    assert is_reply(data) and not is_text_message(data)
+    assert is_reply(data)
+    assert not is_text_message(data)
     payload = parse_reply(data, OWN)
     assert payload["message"] == ""
     assert payload["attachments"] == 1
