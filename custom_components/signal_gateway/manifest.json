@@ -1,6 +1,7 @@
 {
   "domain": "signal_gateway",
   "name": "Signal Gateway",
+  "categories": ["messaging_notifications.chat_apps"],
   "codeowners": ["@enavarro222"],
   "config_flow": true,
   "documentation": "https://github.com/enavarro222/signal-gateway",
